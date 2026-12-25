@@ -41,42 +41,53 @@ static func patterns_for_phase(phase: int) -> Array:
 		return ["slash", "lunge", "combo", "perilous"]
 	return ["slash"]
 
+const _PATTERN_SPECS := {
+	"lunge": {"telegraph": 0.6, "active": 0.3, "recover": 0.8, "damage": 26, "lunge": true},
+	"combo": {"telegraph": 0.55, "active": 0.5, "recover": 0.6, "damage": 18, "lunge": false},
+	"perilous": {
+		"telegraph": 0.7, "active": 0.3, "recover": 0.9, "damage": 30, "lunge": true, "unblockable": true,
+	},
+	"fan_barrage": {
+		"telegraph": 0.55, "active": 0.35, "recover": 0.75, "damage": 16, "lunge": false, "projectiles": 3,
+	},
+	"hologram_dash": {"telegraph": 0.45, "active": 0.28, "recover": 0.65, "damage": 22, "lunge": true},
+	"shockwave": {
+		"telegraph": 0.65, "active": 0.3, "recover": 0.85, "damage": 28, "lunge": false, "projectiles": 1,
+	},
+	"sky_cleave": {
+		"telegraph": 0.75, "active": 0.32, "recover": 0.9, "damage": 34, "lunge": true, "unblockable": true,
+	},
+	"barrage": {
+		"telegraph": 0.6, "active": 0.4, "recover": 0.8, "damage": 24, "lunge": false, "projectiles": 2,
+	},
+}
+
+const _DEFAULT_PATTERN_SPEC := {
+	"telegraph": 0.75, "active": 0.2, "recover": 0.85, "damage": 22, "lunge": false,
+}
+
+
 static func pattern_spec(name: String) -> Dictionary:
-	match name:
-		"lunge":
-			return {"telegraph": 0.6, "active": 0.3, "recover": 0.8, "damage": 26, "lunge": true}
-		"combo":
-			return {"telegraph": 0.55, "active": 0.5, "recover": 0.6, "damage": 18, "lunge": false}
-		"perilous":
-			return {"telegraph": 0.7, "active": 0.3, "recover": 0.9, "damage": 30, "lunge": true, "unblockable": true}
-		"fan_barrage":
-			return {"telegraph": 0.55, "active": 0.35, "recover": 0.75, "damage": 16, "lunge": false, "projectiles": 3}
-		"hologram_dash":
-			return {"telegraph": 0.45, "active": 0.28, "recover": 0.65, "damage": 22, "lunge": true}
-		"shockwave":
-			return {"telegraph": 0.65, "active": 0.3, "recover": 0.85, "damage": 28, "lunge": false, "projectiles": 1}
-		"sky_cleave":
-			return {"telegraph": 0.75, "active": 0.32, "recover": 0.9, "damage": 34, "lunge": true, "unblockable": true}
-		"barrage":
-			return {"telegraph": 0.6, "active": 0.4, "recover": 0.8, "damage": 24, "lunge": false, "projectiles": 2}
-		_:
-			return {"telegraph": 0.75, "active": 0.2, "recover": 0.85, "damage": 22, "lunge": false}
+	return _PATTERN_SPECS.get(name, _DEFAULT_PATTERN_SPEC)
+
 
 static func patterns_for(kind: String, phase: int) -> Array:
+	var pool: Array = patterns_for_phase(phase)
 	match kind:
 		"oni_warlord":
-			return ["perilous", "combo", "lunge", "slash"] if phase >= 2 else ["slash", "perilous", "lunge"]
+			pool = ["perilous", "combo", "lunge", "slash"] if phase >= 2 else ["slash", "perilous", "lunge"]
 		"geisha_network":
-			if phase >= 2:
-				return ["fan_barrage", "hologram_dash", "combo", "perilous"]
-			return ["fan_barrage", "hologram_dash"]
+			pool = ["fan_barrage", "hologram_dash", "combo", "perilous"] if phase >= 2 else [
+				"fan_barrage", "hologram_dash",
+			]
 		"iron_daimyo":
 			if phase >= 3:
-				return ["sky_cleave", "barrage", "perilous", "lunge"]
-			if phase == 2:
-				return ["lunge", "shockwave", "combo", "perilous"]
-			return ["slash", "shockwave"]
-	return patterns_for_phase(phase)
+				pool = ["sky_cleave", "barrage", "perilous", "lunge"]
+			elif phase == 2:
+				pool = ["lunge", "shockwave", "combo", "perilous"]
+			else:
+				pool = ["slash", "shockwave"]
+	return pool
 
 static func pick_pattern(phase: int, tick: int) -> String:
 	var pool := patterns_for_phase(phase)

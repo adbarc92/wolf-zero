@@ -18,29 +18,43 @@ var _audio: AudioManager
 var _level: Level
 
 
+const _ARCHETYPES := {
+	"ronin_drone": {
+		"health": 50, "damage": 18, "speed": 210.0, "armor_hits": 0,
+		"is_ranged": false, "detection": 320.0, "attack_range": 52.0, "tint": Color(0.95, 0.9, 1.0),
+	},
+	"cyber_ashigaru": {
+		"health": 30, "damage": 14, "speed": 260.0, "armor_hits": 0,
+		"is_ranged": true, "detection": 420.0, "attack_range": 320.0, "tint": Color(0.7, 1.0, 0.8),
+	},
+	"oni_mech": {
+		"health": 120, "damage": 30, "speed": 140.0, "armor_hits": 3,
+		"is_ranged": false, "detection": 300.0, "attack_range": 60.0, "tint": Color(1.0, 0.6, 0.5),
+	},
+	"elite_oni": {
+		"health": 200, "damage": 38, "speed": 170.0, "armor_hits": 4,
+		"is_ranged": false, "detection": 380.0, "attack_range": 64.0, "tint": Color(1.0, 0.3, 0.3),
+	},
+	"shinobi_ghost": {
+		"health": 40, "damage": 16, "speed": 300.0, "armor_hits": 0,
+		"is_ranged": false, "behavior": "shinobi", "detection": 500.0,
+		"attack_range": 60.0, "tint": Color(0.5, 0.5, 0.7),
+	},
+	"tech_priest": {
+		"health": 35, "damage": 6, "speed": 230.0, "armor_hits": 0,
+		"is_ranged": false, "behavior": "support", "detection": 520.0,
+		"attack_range": 40.0, "tint": Color(0.7, 0.9, 0.5),
+	},
+}
+
+const _DEFAULT_ARCHETYPE := {
+	"health": 50, "damage": 18, "speed": 200.0, "armor_hits": 0,
+	"is_ranged": false, "detection": 300.0, "attack_range": 50.0, "tint": Color.WHITE,
+}
+
+
 static func archetype(kind: String) -> Dictionary:
-	match kind:
-		"ronin_drone":
-			return {"health": 50, "damage": 18, "speed": 210.0, "armor_hits": 0,
-				"is_ranged": false, "detection": 320.0, "attack_range": 52.0, "tint": Color(0.95, 0.9, 1.0)}
-		"cyber_ashigaru":
-			return {"health": 30, "damage": 14, "speed": 260.0, "armor_hits": 0,
-				"is_ranged": true, "detection": 420.0, "attack_range": 320.0, "tint": Color(0.7, 1.0, 0.8)}
-		"oni_mech":
-			return {"health": 120, "damage": 30, "speed": 140.0, "armor_hits": 3,
-				"is_ranged": false, "detection": 300.0, "attack_range": 60.0, "tint": Color(1.0, 0.6, 0.5)}
-		"elite_oni":
-			return {"health": 200, "damage": 38, "speed": 170.0, "armor_hits": 4,
-				"is_ranged": false, "detection": 380.0, "attack_range": 64.0, "tint": Color(1.0, 0.3, 0.3)}
-		"shinobi_ghost":
-			return {"health": 40, "damage": 16, "speed": 300.0, "armor_hits": 0,
-				"is_ranged": false, "behavior": "shinobi", "detection": 500.0, "attack_range": 60.0, "tint": Color(0.5, 0.5, 0.7)}
-		"tech_priest":
-			return {"health": 35, "damage": 6, "speed": 230.0, "armor_hits": 0,
-				"is_ranged": false, "behavior": "support", "detection": 520.0, "attack_range": 40.0, "tint": Color(0.7, 0.9, 0.5)}
-		_:
-			return {"health": 50, "damage": 18, "speed": 200.0, "armor_hits": 0,
-				"is_ranged": false, "detection": 300.0, "attack_range": 50.0, "tint": Color.WHITE}
+	return _ARCHETYPES.get(kind, _DEFAULT_ARCHETYPE)
 
 
 func _ready() -> void:

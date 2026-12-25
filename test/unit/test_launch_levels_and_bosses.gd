@@ -59,7 +59,7 @@ func test_dodge_system_handles_entity_without_health_component():
 	d.dodge_cooldown = 0.05
 	ecs.add_component(e, "dodge", d)
 	var inp = Components.input_state()
-	inp.dodge_pressed = true
+	inp.dodge_pressed = false
 	ecs.add_component(e, "input_state", inp)
 
 	sys.process(0.1)
@@ -69,6 +69,7 @@ func test_dodge_system_handles_entity_without_health_component():
 	inp.dodge_pressed = true
 	sys.process(0.05)
 	assert_true(d.is_dodging, "dodge starts cleanly without a health component")
+	inp.dodge_pressed = false
 	sys.process(0.35)
 	assert_false(d.is_dodging, "dodge finishes cleanly without crashing on null health")
 
@@ -98,6 +99,9 @@ func test_projectile_parry_marks_connected_and_grants_momentum():
 		"parrying a projectile awards Momentum")
 	assert_eq(ecs.get_component(pid, "projectile").team, "player",
 		"reflected projectile flips to player team")
+	var pnode = ecs.get_entity_node(pid)
+	if pnode:
+		pnode.free()
 
 
 func test_hud_has_no_stale_thresholds_or_skill_points_and_renders_messages():
@@ -181,8 +185,13 @@ func test_geisha_network_distinct_patterns_and_projectile_barrage():
 
 	boss_sys.process(0.1)
 	assert_eq(bc.state, "attack", "Geisha Network enters attack state")
-	assert_gt(ecs.get_entities_with("tag_projectile").size(), 0,
+	var shots: Array = ecs.get_entities_with("tag_projectile")
+	assert_gt(shots.size(), 0,
 		"fan_barrage spawns enemy projectiles for the player to parry or dodge")
+	for sid in shots:
+		var snode = ecs.get_entity_node(sid)
+		if snode:
+			snode.free()
 
 
 func test_iron_daimyo_three_phase_deathblow_and_distinct_patterns():
