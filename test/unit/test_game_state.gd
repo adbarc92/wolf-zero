@@ -181,22 +181,22 @@ func test_upgrading_an_unowned_weapon_fails():
 
 
 # =============================================================================
-# MISSION GATING
+# LAUNCH SCOPE CLEANUP (§9.4 DEAD MISSION API & §9.10 NO SKILL POINTS UI)
 # =============================================================================
 
-func test_mission_one_is_always_unlocked():
-	assert_true(state.is_mission_unlocked(1), "the first mission needs no key")
+func test_dead_mission_api_is_removed():
+	assert_false(state.has_method("start_mission"), "dead start_mission removed (§9.4)")
+	assert_false(state.has_method("complete_mission"), "dead complete_mission removed (§9.4)")
+	assert_false(state.has_method("is_mission_unlocked"), "dead is_mission_unlocked removed (§9.4)")
+	assert_false("current_mission" in state, "dead current_mission property removed (§9.4)")
+	assert_false("mission_progress" in state, "dead mission_progress property removed (§9.4)")
+	assert_false(GameEvents.has_signal("mission_started"), "dead mission_started signal removed (§9.4)")
+	assert_false(GameEvents.has_signal("mission_completed"), "dead mission_completed signal removed (§9.4)")
+	assert_false(GameEvents.has_signal("mission_failed"), "dead mission_failed signal removed (§9.4)")
 
 
-func test_later_missions_start_locked():
-	assert_false(state.is_mission_unlocked(5), "not yet reachable")
-
-
-func test_a_mission_marked_unlocked_is_unlocked():
-	state.mission_progress["5"] = {"unlocked": true}
-	assert_true(state.is_mission_unlocked(5), "explicit unlock is honoured")
-
-
-func test_a_completed_mission_counts_as_unlocked():
-	state.mission_progress["5"] = {"completed": true}
-	assert_true(state.is_mission_unlocked(5), "completion implies access")
+func test_levelling_does_not_emit_ui_toast():
+	watch_signals(GameEvents)
+	state.add_xp(500)
+	assert_signal_not_emitted(GameEvents, "ui_show_message",
+		"hidden XP/level/skill_points must never surface a UI toast at launch (§9.10)")

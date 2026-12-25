@@ -21,9 +21,16 @@ func test_registry_creates_known_level():
 
 func test_registry_order_helpers():
 	assert_eq(Levels.first(), "level_one")
-	assert_true(Levels.order().has("level_one"))
+	assert_eq(Levels.order(), [
+		"level_one", "level_two", "level_three",
+		"level_four", "level_five", "level_six",
+	], "all six ADR 0003 campaign levels are registered in order")
 	assert_eq(Levels.next_after("level_one"), "level_two", "level_two follows level_one")
-	assert_eq(Levels.next_after("level_two"), "", "no level after the last one")
+	assert_eq(Levels.next_after("level_two"), "level_three", "level_three follows level_two")
+	assert_eq(Levels.next_after("level_three"), "level_four", "level_four follows level_three")
+	assert_eq(Levels.next_after("level_four"), "level_five", "level_five follows level_four")
+	assert_eq(Levels.next_after("level_five"), "level_six", "level_six follows level_five")
+	assert_eq(Levels.next_after("level_six"), "", "no level after the last one")
 	assert_eq(Levels.next_after("bogus"), "", "unknown id has no successor")
 
 
