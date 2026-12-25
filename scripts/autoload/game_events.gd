@@ -63,10 +63,6 @@ signal game_paused()
 signal game_resumed()
 signal game_over()
 
-signal mission_started(mission_id: int)
-signal mission_completed(mission_id: int, stats: Dictionary)
-signal mission_failed(mission_id: int)
-
 signal checkpoint_reached(checkpoint_id: int)
 signal checkpoint_loaded(checkpoint_id: int)
 

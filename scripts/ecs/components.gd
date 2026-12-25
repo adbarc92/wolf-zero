@@ -302,6 +302,7 @@ static func boss(boss_name: String = "Crimson Ronin") -> Dictionary:
 		"is_final": true,
 		"kind": "crimson_ronin",
 		"phase": 1,
+		"max_phases": 2,
 		"state": "intro",
 		"state_timer": 1.2,
 		"pattern": "",

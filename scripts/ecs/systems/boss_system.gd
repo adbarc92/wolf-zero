@@ -1,50 +1,93 @@
 class_name BossSystem
 extends ECSSystem
-## Drives entities with a `boss` component: telegraph->attack->recover with two
-## phases and a parry-driven stagger opening. Uses the combat weapon hitbox.
+## Drives entities with a `boss` component: telegraph->attack->recover across
+## health-banded phases, with a parry-driven stagger opening. Uses the combat
+## weapon hitbox, plus projectiles for the patterns that fire them.
 
 signal boss_phase_changed(entity_id: int, phase: int)
 
-## Bosses run two phases, split at half health by `phase_for_hp`.
+## Phase count for a boss that sets no `max_phases` of its own.
 const PHASE_MAX := 2
+
+## Gap between stacked shots: more than a shot's radius plus half a body (16 + 32),
+## so a grounded player only has the lowest one to parry or block.
+const SHOT_SPACING := 56.0
 
 
 func _get_required_components() -> Array[String]:
 	return ["boss", "position"]
 
 
-static func phase_for_hp(current: int, max_hp: int) -> int:
-	return 2 if float(current) <= float(max_hp) * 0.5 else 1
+## Phases split health into `max_phases` equal bands, the last phase at the bottom.
+static func phase_for_hp(current: int, max_hp: int, max_phases: int = PHASE_MAX) -> int:
+	if max_phases <= 1:
+		return 1
+	for p in range(max_phases, 1, -1):
+		if current <= int(round(float(max_hp) * float(max_phases - p + 1) / float(max_phases))):
+			return p
+	return 1
 
 
 ## Health left on a boss whose `phase` a Deathblow has just ended: the top of the
 ## next phase band, or nothing at all when the phase being ended is the last one.
 ## Phase therefore stays a pure function of health and needs no extra bookkeeping.
-static func deathblow_health(phase: int, max_hp: int) -> int:
-	if phase >= PHASE_MAX:
+static func deathblow_health(phase: int, max_hp: int, max_phases: int = PHASE_MAX) -> int:
+	if phase >= max_phases:
 		return 0
-	return int(float(max_hp) * 0.5)
+	return int(round(float(max_hp) * float(max_phases - phase) / float(max_phases)))
 
 static func patterns_for_phase(phase: int) -> Array:
 	if phase >= 2:
 		return ["slash", "lunge", "combo", "perilous"]
 	return ["slash"]
 
+const _PATTERN_SPECS := {
+	"lunge": {"telegraph": 0.6, "active": 0.3, "recover": 0.8, "damage": 26, "lunge": true},
+	"combo": {"telegraph": 0.55, "active": 0.5, "recover": 0.6, "damage": 18, "lunge": false},
+	"perilous": {
+		"telegraph": 0.7, "active": 0.3, "recover": 0.9, "damage": 30, "lunge": true, "unblockable": true,
+	},
+	"fan_barrage": {
+		"telegraph": 0.55, "active": 0.35, "recover": 0.75, "damage": 16, "lunge": false, "projectiles": 3,
+	},
+	"hologram_dash": {"telegraph": 0.45, "active": 0.28, "recover": 0.65, "damage": 22, "lunge": true},
+	"shockwave": {
+		"telegraph": 0.65, "active": 0.3, "recover": 0.85, "damage": 28, "lunge": false, "projectiles": 1,
+	},
+	"sky_cleave": {
+		"telegraph": 0.75, "active": 0.32, "recover": 0.9, "damage": 34, "lunge": true, "unblockable": true,
+	},
+	"barrage": {
+		"telegraph": 0.6, "active": 0.4, "recover": 0.8, "damage": 24, "lunge": false, "projectiles": 2,
+	},
+}
+
+const _DEFAULT_PATTERN_SPEC := {
+	"telegraph": 0.75, "active": 0.2, "recover": 0.85, "damage": 22, "lunge": false,
+}
+
+
 static func pattern_spec(name: String) -> Dictionary:
-	match name:
-		"lunge":
-			return {"telegraph": 0.6, "active": 0.3, "recover": 0.8, "damage": 26, "lunge": true}
-		"combo":
-			return {"telegraph": 0.55, "active": 0.5, "recover": 0.6, "damage": 18, "lunge": false}
-		"perilous":
-			return {"telegraph": 0.7, "active": 0.3, "recover": 0.9, "damage": 30, "lunge": true, "unblockable": true}
-		_:
-			return {"telegraph": 0.75, "active": 0.2, "recover": 0.85, "damage": 22, "lunge": false}
+	return _PATTERN_SPECS.get(name, _DEFAULT_PATTERN_SPEC)
+
 
 static func patterns_for(kind: String, phase: int) -> Array:
-	if kind == "oni_warlord":
-		return ["perilous", "combo", "lunge", "slash"] if phase >= 2 else ["slash", "perilous", "lunge"]
-	return patterns_for_phase(phase)
+	var pool: Array = patterns_for_phase(phase)
+	match kind:
+		"oni_warlord":
+			pool = ["perilous", "combo", "lunge", "slash"] if phase >= 2 else ["slash", "perilous", "lunge"]
+		"geisha_network":
+			pool = ["fan_barrage", "hologram_dash", "combo", "perilous"] if phase >= 2 else [
+				"fan_barrage", "hologram_dash",
+			]
+		"iron_daimyo":
+			if phase >= 3:
+				pool = ["sky_cleave", "barrage", "perilous", "lunge"]
+			elif phase == 2:
+				pool = ["lunge", "shockwave", "combo", "perilous"]
+			else:
+				pool = ["slash", "shockwave"]
+	return pool
 
 static func pick_pattern(phase: int, tick: int) -> String:
 	var pool := patterns_for_phase(phase)
@@ -59,6 +102,8 @@ func process(delta: float) -> void:
 	var ppos = ecs.get_component(player_id, "position") if player_id >= 0 else null
 
 	for entity_id in get_entities():
+		if has_component(entity_id, "dying"):
+			continue
 		var boss = get_component(entity_id, "boss")
 		var pos = get_component(entity_id, "position")
 		var health = get_component(entity_id, "health")
@@ -66,7 +111,7 @@ func process(delta: float) -> void:
 		var vel = get_component(entity_id, "velocity")
 
 		if health:
-			var ph := phase_for_hp(health.current, health.max)
+			var ph := phase_for_hp(health.current, health.max, boss.get("max_phases", PHASE_MAX))
 			if ph != boss.phase:
 				boss.phase = ph
 				boss_phase_changed.emit(entity_id, ph)
@@ -82,7 +127,7 @@ func process(delta: float) -> void:
 			boss["base_tint"] = (s0.modulate if s0 else Color(1, 1, 1, 1))
 
 		var spr = get_component(entity_id, "sprite")
-		if boss.state == "telegraph" and boss.pattern == "perilous":
+		if boss.state == "telegraph" and pattern_spec(boss.pattern).get("unblockable", false):
 			if spr: spr.modulate = Color(1.6, 1.4, 0.4)
 		else:
 			if spr: spr.modulate = boss.base_tint
@@ -127,6 +172,8 @@ func process(delta: float) -> void:
 						weapon.unblockable = spec.get("unblockable", false)
 					if spec.get("lunge", false) and vel:
 						vel.x = boss.facing * 520.0
+					if int(spec.get("projectiles", 0)) > 0:
+						_fire_projectiles(entity_id, boss, spec)
 			"attack":
 				if boss.state_timer <= 0.0:
 					if weapon:
@@ -135,3 +182,35 @@ func process(delta: float) -> void:
 						weapon.unblockable = false
 					boss.state = "recover"
 					boss.state_timer = pattern_spec(boss.pattern).recover
+
+
+## Fires a pattern's shots along the boss's facing. The lowest flies at a grounded
+## player's height and the rest stack above it, so a volley also covers the jump.
+## Each is an ordinary projectile entity, which ProjectileSystem moves and expires.
+func _fire_projectiles(entity_id: int, boss: Dictionary, spec: Dictionary) -> void:
+	if not ecs.get_system(ProjectileSystem):
+		return
+	var pos = get_component(entity_id, "position")
+	var boss_node = ecs.get_entity_node(entity_id)
+	var parent = boss_node.get_parent() if boss_node else null
+	# A scaled-up boss stands with its centre above the player's, so drop by the gap.
+	var ground_y: float = pos.y + (32.0 * (boss_node.scale.y - 1.0) if boss_node else 0.0)
+
+	for i in int(spec.projectiles):
+		var origin := Vector2(pos.x + boss.facing * 40.0, ground_y - i * SHOT_SPACING)
+		var shot_node := Node2D.new()
+		shot_node.position = origin
+		var visual := ColorRect.new()
+		visual.size = Vector2(28, 10)
+		visual.position = -visual.size / 2.0
+		visual.color = boss.base_tint
+		shot_node.add_child(visual)
+		if parent:
+			parent.add_child(shot_node)
+
+		var shot_id: int = ecs.create_entity_with_node(shot_node)
+		ecs.add_component(shot_id, "position", Components.position(origin.x, origin.y))
+		var shot := Components.projectile(int(spec.damage))
+		shot.direction = boss.facing
+		ecs.add_component(shot_id, "projectile", shot)
+		ecs.add_component(shot_id, "tag_projectile", Components.tag_projectile())

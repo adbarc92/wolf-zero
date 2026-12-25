@@ -163,9 +163,9 @@ func _check_hit(attacker_id: int, target_id: int, facing: int) -> bool:
 	if target_health.invincible:
 		return false
 
-	# Simple hitbox check (could be more sophisticated)
+	# Simple hitbox check (scaled bosses stand taller, so allow wider vertical reach).
 	var attack_range = 60.0  # Base attack range
-	var attack_width = 40.0
+	var attack_width = 72.0 if (has_component(target_id, "boss") or has_component(attacker_id, "boss")) else 40.0
 
 	var dx = target_pos.x - attacker_pos.x
 	var dy = target_pos.y - attacker_pos.y
@@ -327,7 +327,10 @@ func _apply_deathblow(attacker_id: int, target_id: int, weapon: Dictionary) -> v
 		return
 
 	var boss = get_component(target_id, "boss")
-	var remaining: int = BossSystem.deathblow_health(boss.phase, health.max) if boss else 0
+	var remaining := 0
+	if boss:
+		var max_phases: int = boss.get("max_phases", BossSystem.PHASE_MAX)
+		remaining = BossSystem.deathblow_health(boss.phase, health.max, max_phases)
 	var dealt: int = maxi(0, health.current - remaining)
 	health.current = remaining
 

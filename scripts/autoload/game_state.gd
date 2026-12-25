@@ -34,9 +34,6 @@ var current_state: State = State.MENU:
 			current_state = value
 			state_changed.emit(current_state, old)
 
-## Current mission being played
-var current_mission: int = -1
-
 ## Current level id (see Levels registry). Drives which Level main.gd loads.
 var current_level_id: String = "level_one"
 
@@ -97,9 +94,6 @@ var player_data: Dictionary = {
 	"skills_echo": {},
 }
 
-## Mission progress: mission_id -> completion data
-var mission_progress: Dictionary = {}
-
 ## Settings
 var settings: Dictionary = {
 	"master_volume": 1.0,
@@ -122,9 +116,7 @@ const SAVE_PATH = "user://save_data.json"
 func save_game() -> void:
 	var save_data = {
 		"player_data": player_data,
-		"mission_progress": mission_progress,
 		"settings": settings,
-		"current_mission": current_mission,
 		"current_level_id": current_level_id,
 		"current_checkpoint": current_checkpoint,
 	}
@@ -161,12 +153,8 @@ func load_game() -> bool:
 
 	if save_data.has("player_data"):
 		_merge_dict(player_data, save_data.player_data)
-	if save_data.has("mission_progress"):
-		mission_progress = save_data.mission_progress
 	if save_data.has("settings"):
 		_merge_dict(settings, save_data.settings)
-	if save_data.has("current_mission"):
-		current_mission = save_data.current_mission
 	if save_data.has("current_level_id"):
 		current_level_id = save_data.current_level_id
 	if save_data.has("current_checkpoint"):
@@ -194,7 +182,6 @@ func add_xp(amount: int) -> void:
 		player_data.level += 1
 		player_data.skill_points += 1
 		player_data.xp_to_next = _calculate_xp_to_next(player_data.level)
-		GameEvents.ui_show_message.emit("Level Up! Lv.%d" % player_data.level, 2.0)
 
 
 func _calculate_xp_to_next(level: int) -> int:
@@ -238,29 +225,6 @@ func upgrade_weapon(weapon_id: String) -> bool:
 	return true
 
 
-func complete_mission(mission_id: int, stats: Dictionary) -> void:
-	mission_progress[str(mission_id)] = {
-		"completed": true,
-		"best_time": stats.get("time", 0),
-		"best_score": stats.get("score", 0),
-		"rank": stats.get("rank", "C"),
-	}
-
-	# Unlock next mission
-	if mission_id < 12:
-		if not mission_progress.has(str(mission_id + 1)):
-			mission_progress[str(mission_id + 1)] = { "unlocked": true }
-
-	save_game()
-
-
-func is_mission_unlocked(mission_id: int) -> bool:
-	if mission_id == 1:
-		return true
-	return mission_progress.get(str(mission_id), {}).get("unlocked", false) or \
-		mission_progress.get(str(mission_id), {}).get("completed", false)
-
-
 # =============================================================================
 # GAME FLOW
 # =============================================================================
@@ -282,13 +246,6 @@ func win_run() -> void:
 	current_state = State.VICTORY
 
 
-func start_mission(mission_id: int) -> void:
-	current_mission = mission_id
-	current_checkpoint = 0
-	current_state = State.PLAYING
-	GameEvents.mission_started.emit(mission_id)
-
-
 func pause_game() -> void:
 	if current_state == State.PLAYING:
 		current_state = State.PAUSED
@@ -306,7 +263,6 @@ func resume_game() -> void:
 func return_to_menu() -> void:
 	get_tree().paused = false
 	current_state = State.MENU
-	current_mission = -1
 	# Load menu scene
 
 

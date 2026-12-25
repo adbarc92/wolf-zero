@@ -18,26 +18,43 @@ var _audio: AudioManager
 var _level: Level
 
 
+const _ARCHETYPES := {
+	"ronin_drone": {
+		"health": 50, "damage": 18, "speed": 210.0, "armor_hits": 0,
+		"is_ranged": false, "detection": 320.0, "attack_range": 52.0, "tint": Color(0.95, 0.9, 1.0),
+	},
+	"cyber_ashigaru": {
+		"health": 30, "damage": 14, "speed": 260.0, "armor_hits": 0,
+		"is_ranged": true, "detection": 420.0, "attack_range": 320.0, "tint": Color(0.7, 1.0, 0.8),
+	},
+	"oni_mech": {
+		"health": 120, "damage": 30, "speed": 140.0, "armor_hits": 3,
+		"is_ranged": false, "detection": 300.0, "attack_range": 60.0, "tint": Color(1.0, 0.6, 0.5),
+	},
+	"elite_oni": {
+		"health": 200, "damage": 38, "speed": 170.0, "armor_hits": 4,
+		"is_ranged": false, "detection": 380.0, "attack_range": 64.0, "tint": Color(1.0, 0.3, 0.3),
+	},
+	"shinobi_ghost": {
+		"health": 40, "damage": 16, "speed": 300.0, "armor_hits": 0,
+		"is_ranged": false, "behavior": "shinobi", "detection": 500.0,
+		"attack_range": 60.0, "tint": Color(0.5, 0.5, 0.7),
+	},
+	"tech_priest": {
+		"health": 35, "damage": 6, "speed": 230.0, "armor_hits": 0,
+		"is_ranged": false, "behavior": "support", "detection": 520.0,
+		"attack_range": 40.0, "tint": Color(0.7, 0.9, 0.5),
+	},
+}
+
+const _DEFAULT_ARCHETYPE := {
+	"health": 50, "damage": 18, "speed": 200.0, "armor_hits": 0,
+	"is_ranged": false, "detection": 300.0, "attack_range": 50.0, "tint": Color.WHITE,
+}
+
+
 static func archetype(kind: String) -> Dictionary:
-	match kind:
-		"cyber_ashigaru":
-			return {"health": 30, "damage": 14, "speed": 260.0, "armor_hits": 0,
-				"is_ranged": true, "detection": 420.0, "attack_range": 320.0, "tint": Color(0.7, 1.0, 0.8)}
-		"oni_mech":
-			return {"health": 120, "damage": 30, "speed": 140.0, "armor_hits": 3,
-				"is_ranged": false, "detection": 300.0, "attack_range": 60.0, "tint": Color(1.0, 0.6, 0.5)}
-		"elite_oni":
-			return {"health": 200, "damage": 38, "speed": 170.0, "armor_hits": 4,
-				"is_ranged": false, "detection": 380.0, "attack_range": 64.0, "tint": Color(1.0, 0.3, 0.3)}
-		"shinobi_ghost":
-			return {"health": 40, "damage": 16, "speed": 300.0, "armor_hits": 0,
-				"is_ranged": false, "behavior": "shinobi", "detection": 500.0, "attack_range": 60.0, "tint": Color(0.5, 0.5, 0.7)}
-		"tech_priest":
-			return {"health": 35, "damage": 6, "speed": 230.0, "armor_hits": 0,
-				"is_ranged": false, "behavior": "support", "detection": 520.0, "attack_range": 40.0, "tint": Color(0.7, 0.9, 0.5)}
-		_:
-			return {"health": 50, "damage": 18, "speed": 200.0, "armor_hits": 0,
-				"is_ranged": false, "detection": 300.0, "attack_range": 50.0, "tint": Color.WHITE}
+	return _ARCHETYPES.get(kind, _DEFAULT_ARCHETYPE)
 
 
 func _ready() -> void:
@@ -160,6 +177,7 @@ func _start_level() -> void:
 	_player_entity_id = _spawn_player(_player_spawn)
 	GameState.player_entity_id = _player_entity_id
 	_build_level()
+	GameEvents.ui_show_message.emit(_level.display_name, 2.5)
 
 
 func _clear_level() -> void:
@@ -343,16 +361,7 @@ func _spawn_enemy(position: Vector2, enemy_type: String) -> int:
 
 
 func _spawn_boss(position: Vector2, kind: String = "crimson_ronin") -> int:
-	var cfg = {
-		"crimson_ronin": {
-			"name": "Crimson Ronin", "hp": 320, "tint": Color(1.0, 0.25, 0.25),
-			"scale": 1.8, "dmg": 22, "final": false,
-		},
-		"oni_warlord": {
-			"name": "Oni Warlord", "hp": 480, "tint": Color(0.55, 0.4, 0.7),
-			"scale": 2.3, "dmg": 28, "final": true,
-		},
-	}.get(kind, {"name": "Boss", "hp": 320, "tint": Color(1,1,1,1), "scale": 1.8, "dmg": 22, "final": true})
+	var cfg := BossRegistry.get_config(kind)
 	var node = CharacterBody2D.new()
 	node.name = cfg.name.replace(" ", "")
 	node.position = position
@@ -376,6 +385,7 @@ func _spawn_boss(position: Vector2, kind: String = "crimson_ronin") -> int:
 	ECS.add_component(id, "boss", Components.boss(cfg.name))
 	ECS.add_component(id, "tag_enemy", Components.tag_enemy())
 	var bc = ECS.get_component(id, "boss"); bc.kind = kind; bc.is_final = cfg.final
+	bc.max_phases = cfg.max_phases
 	GameEvents.ui_show_message.emit(cfg.name, 2.5)
 	GameEvents.boss_spawned.emit(cfg.name)
 	GameEvents.boss_health.emit(cfg.hp, cfg.hp)
@@ -389,7 +399,7 @@ func _activate_arena(index: int) -> void:
 	_player_spawn = arena.checkpoint
 	var ids: Array = []
 	for spec in arena.enemies:
-		if spec[0] == "crimson_ronin" or spec[0] == "oni_warlord":
+		if BossRegistry.is_boss(spec[0]):
 			ids.append(_spawn_boss(spec[1], spec[0]))
 		else:
 			ids.append(_spawn_enemy(spec[1], spec[0]))
@@ -408,7 +418,7 @@ func _restore_arena(index: int) -> void:
 	var arena = _level.arenas()[index]
 	var ids: Array = []
 	for spec in arena.enemies:
-		if spec[0] == "crimson_ronin" or spec[0] == "oni_warlord":
+		if BossRegistry.is_boss(spec[0]):
 			ids.append(_spawn_boss(spec[1], spec[0]))
 		else:
 			ids.append(_spawn_enemy(spec[1], spec[0]))
@@ -536,16 +546,6 @@ func _living_count(ids: Array) -> int:
 		if ECS.entity_exists(eid):
 			n += 1
 	return n
-
-
-func _show_victory() -> void:
-	if has_node("WinLayer"):
-		return
-	var layer := CanvasLayer.new()
-	layer.name = "WinLayer"
-	layer.layer = 50
-	layer.add_child(WinLabel.new())
-	add_child(layer)
 
 
 static func _respawn_player_state(health: Dictionary, pos: Dictionary, spawn: Vector2) -> void:

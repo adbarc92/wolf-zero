@@ -4,19 +4,29 @@ extends RefCounted
 ## game from concrete level classes — add a level by writing a Level subclass and
 ## registering it in `_make` + `_ORDER`.
 
-const _ORDER: Array[String] = ["level_one", "level_two"]
+const _ORDER: Array[String] = ["level_one", "level_two", "level_three", "level_four", "level_five", "level_six"]
 
 
 ## Build a fresh Level instance for the given id (falls back to the first level).
 static func create(id: String) -> Level:
+	var level: Level
 	match id:
 		"level_one":
-			return LevelOne.new()
+			level = LevelOne.new()
 		"level_two":
-			return LevelTwo.new()
+			level = LevelTwo.new()
+		"level_three":
+			level = LevelThree.new()
+		"level_four":
+			level = LevelFour.new()
+		"level_five":
+			level = LevelFive.new()
+		"level_six":
+			level = LevelSix.new()
 		_:
 			push_warning("Levels: unknown level id '%s', using first level" % id)
-			return LevelOne.new()
+			level = LevelOne.new()
+	return level
 
 
 ## Ordered list of level ids.
