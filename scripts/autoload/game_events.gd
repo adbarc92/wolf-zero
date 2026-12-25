@@ -89,3 +89,10 @@ signal level_unloaded()
 signal door_opened(door_id: int)
 signal switch_activated(switch_id: int)
 signal hazard_triggered(hazard_id: int, entity_id: int)
+
+# =============================================================================
+# CO-OP EVENTS
+# =============================================================================
+
+signal coop_partner_updated(current_hp: int, max_hp: int, downed: bool)
+signal coop_partner_left()

@@ -36,6 +36,9 @@ var _boss_max_hp: int = 1
 # Message banner (built in code, top-center under the boss bar, hidden when idle)
 var _message_banner: Label
 
+# Co-op partner status widget (FR-HUD-009, built in code, hidden in solo)
+var _partner_status: Label
+
 # =============================================================================
 # STATE
 # =============================================================================
@@ -86,6 +89,7 @@ func _ready() -> void:
 	_build_boss_bar()
 	_build_lives_label()
 	_build_charges_label()
+	_build_partner_status()
 	_build_message_banner()
 	_connect_signals()
 	# Deferred so bar sizes are applied after the initial layout pass
@@ -123,6 +127,9 @@ func _connect_signals() -> void:
 	GameEvents.boss_spawned.connect(_on_boss_spawned)
 	GameEvents.boss_health.connect(_on_boss_health)
 	GameEvents.boss_defeated.connect(_on_boss_defeated)
+
+	GameEvents.coop_partner_updated.connect(_on_coop_partner_updated)
+	GameEvents.coop_partner_left.connect(_on_coop_partner_left)
 
 	GameEvents.lives_changed.connect(set_lives)
 	GameState.state_changed.connect(_on_state_changed)
@@ -478,6 +485,42 @@ func _build_lives_label() -> void:
 func set_lives(n: int) -> void:
 	if _lives_label:
 		_lives_label.text = lives_text(n)
+
+
+# =============================================================================
+# CO-OP PARTNER STATUS (FR-HUD-009)
+# =============================================================================
+
+func _build_partner_status() -> void:
+	var label := Label.new()
+	label.name = "PartnerStatus"
+	label.position = Vector2(24.0, 110.0)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color", COLOR_HEALTH)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 1)
+	label.add_theme_font_size_override("font_size", 16)
+	label.visible = false
+	add_child(label)
+	_partner_status = label
+
+
+func _on_coop_partner_updated(current_hp: int, max_hp: int, downed: bool) -> void:
+	if not _partner_status:
+		return
+	_partner_status.visible = true
+	if downed:
+		_partner_status.text = "P2  DOWNED"
+		_partner_status.add_theme_color_override("font_color", COLOR_HEALTH_LOW)
+	else:
+		_partner_status.text = "P2  %d / %d" % [current_hp, max_hp]
+		_partner_status.add_theme_color_override("font_color", COLOR_HEALTH)
+
+
+func _on_coop_partner_left() -> void:
+	if _partner_status:
+		_partner_status.visible = false
 
 
 # =============================================================================
