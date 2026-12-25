@@ -35,13 +35,21 @@ func roster_for(index: int) -> Array:
 	return defs[index].enemies
 
 
-## Index of the first not-yet-activated arena the player has reached, else -1.
-func arena_to_activate(player_x: float, activated: Array) -> int:
+## Index of the first not-yet-activated arena reached by any player, else -1 (FR-COP-010).
+func arena_to_activate_for_players(player_xs: Array, activated: Array) -> int:
 	var defs := arenas()
 	for i in range(defs.size()):
-		if not activated.has(i) and player_x >= defs[i].trigger_x:
-			return i
+		if activated.has(i):
+			continue
+		for px in player_xs:
+			if float(px) >= defs[i].trigger_x:
+				return i
 	return -1
+
+
+## Index of the first not-yet-activated arena the player has reached, else -1.
+func arena_to_activate(player_x: float, activated: Array) -> int:
+	return arena_to_activate_for_players([player_x], activated)
 
 
 ## Win when the player passes the goal AND the final arena has been cleared.

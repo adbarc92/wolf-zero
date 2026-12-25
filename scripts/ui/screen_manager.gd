@@ -7,7 +7,7 @@ var _label: Label
 static func screen_text(state: int, _lives: int) -> String:
 	match state:
 		GameState.State.MENU:
-			return "WOLF ZERO\n\nNeo Edo\n\n[Enter] Begin"
+			return "WOLF ZERO\n\nNeo Edo\n\n[Enter] Begin    [G] Boss Gauntlet"
 		GameState.State.PAUSED:
 			return "PAUSED\n\n[Esc] Resume    [R] Restart"
 		GameState.State.VICTORY:

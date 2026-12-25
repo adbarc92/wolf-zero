@@ -10,6 +10,8 @@ func _get_required_components() -> Array[String]:
 func process(_delta: float) -> void:
 	for entity_id in get_entities():
 		var input = get_component(entity_id, "input_state")
+		if not input.get("is_local", true):
+			continue
 
 		_process_movement_input(input)
 		_process_combat_input(input)

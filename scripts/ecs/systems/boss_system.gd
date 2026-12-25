@@ -96,11 +96,25 @@ static func pick_pattern(phase: int, tick: int) -> String:
 
 var _tick := 0
 
-func process(delta: float) -> void:
-	var players = ecs.get_entities_with("tag_player")
-	var player_id: int = players[0] if players.size() > 0 else -1
-	var ppos = ecs.get_component(player_id, "position") if player_id >= 0 else null
+func _nearest_player_pos(pos: Dictionary) -> Variant:
+	var best_pos: Variant = null
+	var best_dist_sq: float = INF
+	for pid in ecs.get_entities_with("tag_player"):
+		if has_component(pid, "dying"):
+			continue
+		var ppos = ecs.get_component(pid, "position")
+		if not ppos:
+			continue
+		var dx: float = ppos.x - pos.x
+		var dy: float = ppos.y - pos.y
+		var d2: float = dx * dx + dy * dy
+		if d2 < best_dist_sq:
+			best_dist_sq = d2
+			best_pos = ppos
+	return best_pos
 
+
+func process(delta: float) -> void:
 	for entity_id in get_entities():
 		if has_component(entity_id, "dying"):
 			continue
@@ -109,6 +123,7 @@ func process(delta: float) -> void:
 		var health = get_component(entity_id, "health")
 		var weapon = get_component(entity_id, "weapon")
 		var vel = get_component(entity_id, "velocity")
+		var ppos: Variant = _nearest_player_pos(pos)
 
 		if health:
 			var ph := phase_for_hp(health.current, health.max, boss.get("max_phases", PHASE_MAX))

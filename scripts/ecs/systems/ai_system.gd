@@ -13,16 +13,14 @@ func _get_required_components() -> Array[String]:
 
 
 func process(delta: float) -> void:
-	# Get player entity for detection
-	var players = ecs.get_entities_with("tag_player")
-	var player_id = players[0] if players.size() > 0 else -1
-	var player_pos = ecs.get_component(player_id, "position") if player_id >= 0 else null
-
 	for entity_id in get_entities():
 		var ai = get_component(entity_id, "ai")
 		var pos = get_component(entity_id, "position")
 		var vel = get_component(entity_id, "velocity")
 		var enemy = get_component(entity_id, "enemy")
+		var nearest := _nearest_player(pos)
+		var player_id: int = nearest[0]
+		var player_pos: Variant = nearest[1]
 
 		# Update cooldowns
 		if ai.attack_cooldown > 0:
@@ -44,6 +42,27 @@ func process(delta: float) -> void:
 				_process_stagger(entity_id, ai, delta)
 
 
+## Returns [entity_id, position_dict] of the closest living player to `pos`, or [-1, null].
+func _nearest_player(pos: Dictionary) -> Array:
+	var best_id: int = -1
+	var best_pos: Variant = null
+	var best_dist_sq: float = INF
+	for pid in ecs.get_entities_with("tag_player"):
+		if has_component(pid, "dying"):
+			continue
+		var ppos = ecs.get_component(pid, "position")
+		if not ppos:
+			continue
+		var dx: float = ppos.x - pos.x
+		var dy: float = ppos.y - pos.y
+		var d2: float = dx * dx + dy * dy
+		if d2 < best_dist_sq:
+			best_dist_sq = d2
+			best_id = pid
+			best_pos = ppos
+	return [best_id, best_pos]
+
+
 func _process_idle(entity_id: int, ai: Dictionary, pos: Dictionary, player_pos: Variant, player_id: int) -> void:
 	# Check for player detection
 	if _can_detect_player(ai, pos, player_pos):
@@ -58,15 +77,15 @@ func _process_idle(entity_id: int, ai: Dictionary, pos: Dictionary, player_pos: 
 
 
 func _process_patrol(entity_id: int, ai: Dictionary, pos: Dictionary, vel: Dictionary, delta: float) -> void:
-	# Check for player
-	var players = ecs.get_entities_with("tag_player")
-	if players.size() > 0:
-		var player_pos = ecs.get_component(players[0], "position")
-		if _can_detect_player(ai, pos, player_pos):
-			ai.state = "chase"
-			ai.target_entity = players[0]
-			enemy_detected_player.emit(entity_id, players[0])
-			return
+	# Check for nearest living player
+	var nearest := _nearest_player(pos)
+	var player_id: int = nearest[0]
+	var player_pos: Variant = nearest[1]
+	if player_id >= 0 and _can_detect_player(ai, pos, player_pos):
+		ai.state = "chase"
+		ai.target_entity = player_id
+		enemy_detected_player.emit(entity_id, player_id)
+		return
 
 	# Check for Echo distraction
 	if ai.can_be_distracted:

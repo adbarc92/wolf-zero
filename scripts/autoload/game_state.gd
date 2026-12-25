@@ -49,6 +49,14 @@ var player_entity_id: int = -1
 ## Is this a solo game or co-op
 var is_solo: bool = true
 
+## Active gameplay mode ("campaign" or "gauntlet")
+var active_mode: String = "campaign"
+
+## Boss Gauntlet unlock + local leaderboard (FR-GNT-011 / FR-GNT-014)
+const GAUNTLET_LEADERBOARD_MAX := 10
+var gauntlet_unlocked: bool = false
+var gauntlet_leaderboard: Array = []
+
 # =============================================================================
 # PLAYER PROGRESSION (Saved)
 # =============================================================================
@@ -113,13 +121,54 @@ var settings: Dictionary = {
 const SAVE_PATH = "user://save_data.json"
 
 
-func save_game() -> void:
-	var save_data = {
-		"player_data": player_data,
-		"settings": settings,
+func to_save_dict() -> Dictionary:
+	return {
+		"player_data": player_data.duplicate(true),
+		"settings": settings.duplicate(true),
 		"current_level_id": current_level_id,
 		"current_checkpoint": current_checkpoint,
+		"gauntlet_unlocked": gauntlet_unlocked,
+		"gauntlet_leaderboard": gauntlet_leaderboard.duplicate(true),
 	}
+
+
+func apply_save_dict(save_data: Dictionary) -> void:
+	if save_data.has("player_data") and save_data.player_data is Dictionary:
+		_merge_dict(player_data, save_data.player_data)
+	if save_data.has("settings") and save_data.settings is Dictionary:
+		_merge_dict(settings, save_data.settings)
+	if save_data.has("current_level_id"):
+		current_level_id = str(save_data.current_level_id)
+	if save_data.has("current_checkpoint"):
+		current_checkpoint = int(save_data.current_checkpoint)
+	if save_data.has("gauntlet_unlocked"):
+		gauntlet_unlocked = bool(save_data.gauntlet_unlocked)
+	if save_data.has("gauntlet_leaderboard") and save_data.gauntlet_leaderboard is Array:
+		gauntlet_leaderboard = []
+		for entry in save_data.gauntlet_leaderboard:
+			if entry is Dictionary:
+				gauntlet_leaderboard.append(entry.duplicate(true))
+
+
+func unlock_gauntlet() -> void:
+	gauntlet_unlocked = true
+
+
+func record_gauntlet_run(entry: Dictionary) -> void:
+	gauntlet_leaderboard.append(entry.duplicate(true))
+	gauntlet_leaderboard.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa: int = int(a.get("score", 0))
+		var sb: int = int(b.get("score", 0))
+		if sa != sb:
+			return sa > sb
+		return float(a.get("time", INF)) < float(b.get("time", INF))
+	)
+	if gauntlet_leaderboard.size() > GAUNTLET_LEADERBOARD_MAX:
+		gauntlet_leaderboard.resize(GAUNTLET_LEADERBOARD_MAX)
+
+
+func save_game() -> void:
+	var save_data := to_save_dict()
 
 	var file = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
@@ -150,15 +199,8 @@ func load_game() -> bool:
 		return false
 
 	var save_data = json.get_data()
-
-	if save_data.has("player_data"):
-		_merge_dict(player_data, save_data.player_data)
-	if save_data.has("settings"):
-		_merge_dict(settings, save_data.settings)
-	if save_data.has("current_level_id"):
-		current_level_id = save_data.current_level_id
-	if save_data.has("current_checkpoint"):
-		current_checkpoint = save_data.current_checkpoint
+	if save_data is Dictionary:
+		apply_save_dict(save_data)
 
 	print("Game loaded successfully")
 	return true
