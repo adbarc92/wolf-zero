@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "gates": [
+    {
+      "id": "combat-momentum-invariants",
+      "form": "combat-momentum",
+      "guards": [
+        "I1",
+        "I2",
+        "I3"
+      ],
+      "check": "node tools/atlas-gates/check_combat_and_scope.mjs",
+      "where": [
+        "ci"
+      ],
+      "mode": "shadow"
+    },
+    {
+      "id": "levels-and-coop-invariants",
+      "form": "levels-and-coop",
+      "guards": [
+        "I1",
+        "I2",
+        "I3"
+      ],
+      "check": "node tools/atlas-gates/check_levels_and_coop.mjs",
+      "where": [
+        "ci"
+      ],
+      "mode": "shadow"
+    }
+  ]
+}

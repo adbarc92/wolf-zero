@@ -21,12 +21,13 @@ func _get_required_components() -> Array[String]:
 
 
 func process(delta: float) -> void:
+	var mom_table: Dictionary = ecs.get_component_table("momentum")
 	for entity_id in get_entities():
-		var momentum = get_component(entity_id, "momentum")
+		var momentum: Dictionary = mom_table[entity_id]
 		if momentum.broken:
 			_process_broken(entity_id, momentum, delta)
-			continue
-		_process_decay(entity_id, momentum, delta)
+		elif momentum.decay_rate > 0.0:
+			_process_decay(entity_id, momentum, delta)
 
 
 func _process_decay(entity_id: int, momentum: Dictionary, delta: float) -> void:
