@@ -21,6 +21,9 @@ var _gauntlet: BossGauntlet = BossGauntlet.new()
 var _gauntlet_enemies: Array = []
 var _coop: CoopSession = CoopSession.new()
 var _coop_clock: float = 0.0
+var _last_attacker_slot: Dictionary = {}  # target_entity_id -> player slot (1 or 2)
+var _p2_view: CoopViewport = CoopViewport.new()
+var _syncing_shared_charges: bool = false
 
 
 const _ARCHETYPES := {
@@ -136,6 +139,7 @@ func _connect_signals() -> void:
 		combat_system.entity_died.connect(_on_entity_died)
 		combat_system.parried.connect(_on_parried)
 		combat_system.attack_hit.connect(_on_combat_attack_hit)
+		combat_system.deathblow.connect(_on_deathblow)
 		# SFX
 		combat_system.attack_started.connect(_on_sfx_attack_started)
 		combat_system.attack_hit.connect(_on_sfx_attack_hit)
@@ -147,8 +151,8 @@ func _connect_signals() -> void:
 	var momentum_system: MomentumSystem = ECS.get_system(MomentumSystem)
 	if momentum_system:
 		momentum_system.momentum_changed.connect(_on_momentum_changed)
-		momentum_system.charge_banked.connect(_on_charges_changed)
-		momentum_system.charge_spent.connect(_on_charges_changed)
+		momentum_system.charge_banked.connect(_on_charge_banked)
+		momentum_system.charge_spent.connect(_on_charge_spent)
 		momentum_system.entity_broken.connect(_on_entity_broken)
 		momentum_system.entity_recovered.connect(_on_entity_recovered)
 
@@ -190,6 +194,8 @@ func _start_level() -> void:
 
 
 func _start_gauntlet() -> void:
+	if _partner_entity_id >= 0:
+		drop_out_partner()
 	GameState.active_mode = "gauntlet"
 	GameState.begin_run()
 	GameEvents.lives_changed.emit(GameState.lives)
@@ -250,7 +256,7 @@ func _on_gauntlet_bout_cleared() -> void:
 
 
 func drop_in_partner(spawn_pos: Vector2 = Vector2.ZERO) -> bool:
-	if _player_entity_id < 0 or _partner_entity_id >= 0:
+	if _player_entity_id < 0 or _partner_entity_id >= 0 or _gauntlet.active:
 		return false
 	var pos := spawn_pos
 	if pos == Vector2.ZERO:
@@ -258,17 +264,30 @@ func drop_in_partner(spawn_pos: Vector2 = Vector2.ZERO) -> bool:
 		pos = Vector2(p1.x - 48.0, p1.y) if p1 else _player_spawn
 	if not _coop.drop_in(2, pos):
 		return false
-	_partner_entity_id = _spawn_player(pos, false)
+	_partner_entity_id = _spawn_player(pos, true, "p2_local")
+	var p1_mom = ECS.get_component(_player_entity_id, "momentum")
+	if p1_mom:
+		_coop.shared_charges = p1_mom.charges
+		_sync_shared_charges_to_players()
+	_p2_view.attach(self, get_viewport().world_2d, pos, _level)
 	GameState.is_solo = false
 	var ph = ECS.get_component(_partner_entity_id, "health")
 	GameEvents.coop_partner_updated.emit(ph.current, ph.max, false)
-	GameEvents.ui_show_message.emit("Partner Joined", 1.8)
+	GameEvents.ui_show_message.emit("Partner Joined (IJKL + U/O/P)", 2.0)
 	return true
 
 
 func drop_out_partner() -> void:
 	if _partner_entity_id < 0:
 		return
+	# Resolve outstanding downed state before removing P2 so drop-out/rejoin
+	# cannot bypass bleed-out or life deduction.
+	if _coop.is_downed(2):
+		var run_over := GameState.lose_life()
+		GameEvents.lives_changed.emit(GameState.lives)
+		if run_over:
+			get_tree().paused = true
+	_p2_view.detach()
 	var node = ECS.get_entity_node(_partner_entity_id)
 	if node:
 		node.queue_free()
@@ -281,7 +300,24 @@ func drop_out_partner() -> void:
 	GameEvents.ui_show_message.emit("Partner Left — Solo Mode", 1.8)
 
 
+func _sync_shared_charges_to_players() -> void:
+	if _syncing_shared_charges:
+		return
+	_syncing_shared_charges = true
+	var max_charges := CoopSession.MAX_SHARED_CHARGES
+	for pid in [_player_entity_id, _partner_entity_id]:
+		if pid >= 0 and ECS.entity_exists(pid):
+			var m = ECS.get_component(pid, "momentum")
+			if m:
+				max_charges = m.charges_max
+				m.charges = clampi(_coop.shared_charges, 0, max_charges)
+	GameEvents.charges_changed.emit(_coop.shared_charges, max_charges)
+	_syncing_shared_charges = false
+
+
 func _clear_level() -> void:
+	_p2_view.detach()
+	_last_attacker_slot.clear()
 	if _partner_entity_id >= 0:
 		_coop.drop_out(2)
 		_partner_entity_id = -1
@@ -337,10 +373,10 @@ func _build_level() -> void:
 	game.get_node("World").add_child(goal)
 
 
-func _spawn_player(position: Vector2, is_local: bool = true) -> int:
+func _spawn_player(position: Vector2, is_local: bool = true, control_source: String = "p1") -> int:
 	# Create player node (for rendering)
 	var player_node = CharacterBody2D.new()
-	player_node.name = "Player" if is_local else "Player2"
+	player_node.name = "Player" if control_source == "p1" else "Player2"
 	player_node.position = position
 	player_node.add_to_group("player")
 	entities_node.add_child(player_node)
@@ -371,6 +407,7 @@ func _spawn_player(position: Vector2, is_local: bool = true) -> int:
 	ECS.add_component(entity_id, "parry", Components.parry())
 	var inp := Components.input_state()
 	inp["is_local"] = is_local
+	inp["control_source"] = control_source
 	ECS.add_component(entity_id, "input_state", inp)
 	ECS.add_component(entity_id, "echo_data", Components.echo_data())
 	ECS.add_component(entity_id, "tag_player", Components.tag_player())
@@ -395,7 +432,7 @@ func _spawn_player(position: Vector2, is_local: bool = true) -> int:
 	var echo_data = ECS.get_component(entity_id, "echo_data")
 	echo_data.max_record_time = GameState.player_data.echo_record_time
 
-	if is_local:
+	if control_source == "p1":
 		GameEvents.player_spawned.emit(entity_id)
 		print("Player spawned with entity ID: ", entity_id)
 
@@ -572,7 +609,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed("pause"):
 				GameState.pause_game()
 			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
-				if _partner_entity_id < 0:
+				if _gauntlet.active:
+					GameEvents.ui_show_message.emit("Boss Gauntlet is solo-ranked", 2.0)
+				elif _partner_entity_id < 0:
 					drop_in_partner()
 				else:
 					drop_out_partner()
@@ -617,6 +656,7 @@ func _process(delta: float) -> void:
 				if p2:
 					_coop.update_player_pos(2, Vector2(p2.x, p2.y))
 					_tick_partner_revive(delta, Vector2(player_pos.x, player_pos.y), Vector2(p2.x, p2.y))
+					_p2_view.update_target(_coop.camera_target_for(2), _level.floor_y)
 			var cam_target := _coop.camera_target_for(1)
 			camera.position = Vector2(cam_target.x, _level.floor_y - 120)
 
@@ -714,16 +754,17 @@ func _tick_partner_revive(delta: float, p1_pos: Vector2, p2_pos: Vector2) -> voi
 	var holding: bool = bool(inp and (inp.crouch_pressed or inp.parry_held))
 	var outcome := _coop.tick_revive(2, delta, in_range, holding)
 	if outcome == "revived":
-		if ECS.has_component(_partner_entity_id, "dying"):
-			ECS.remove_component(_partner_entity_id, "dying")
+		if ECS.has_component(_partner_entity_id, "downed"):
+			ECS.remove_component(_partner_entity_id, "downed")
 		var ph = ECS.get_component(_partner_entity_id, "health")
 		if ph:
 			ph.current = maxi(1, int(ph.max / 2))
+			ph.invincible = false
 			GameEvents.coop_partner_updated.emit(ph.current, ph.max, false)
 		GameEvents.ui_show_message.emit("Partner Revived!", 1.8)
 	elif outcome == "bled_out":
-		if ECS.has_component(_partner_entity_id, "dying"):
-			ECS.remove_component(_partner_entity_id, "dying")
+		if ECS.has_component(_partner_entity_id, "downed"):
+			ECS.remove_component(_partner_entity_id, "downed")
 		_finish_player_death(_partner_entity_id)
 
 
@@ -731,8 +772,17 @@ func _on_entity_died(entity_id: int) -> void:
 	if entity_id == _partner_entity_id:
 		if not _coop.is_downed(2):
 			_coop.mark_downed(2)
+			ECS.add_component(entity_id, "downed", {"timer": CoopSession.DOWNED_DURATION})
+			var vel = ECS.get_component(entity_id, "velocity")
+			if vel:
+				vel.x = 0.0
+			var weapon = ECS.get_component(entity_id, "weapon")
+			if weapon:
+				weapon.hitbox_active = false
 			var ph = ECS.get_component(entity_id, "health")
 			var max_hp: int = ph.max if ph else 100
+			if ph:
+				ph.invincible = true
 			GameEvents.coop_partner_updated.emit(0, max_hp, true)
 			GameEvents.ui_show_message.emit("Partner Downed! Hold Crouch/Parry nearby to revive", 2.5)
 		return
@@ -830,12 +880,32 @@ func _on_momentum_changed(entity_id: int, current: float, max_val: float) -> voi
 		GameEvents.ui_update_momentum.emit(current, max_val)
 
 
-func _on_charges_changed(entity_id: int, charges: int) -> void:
-	if entity_id != _player_entity_id:
+func _on_charge_banked(entity_id: int, charges: int) -> void:
+	if entity_id != _player_entity_id and entity_id != _partner_entity_id:
 		return
-	var momentum = ECS.get_component(entity_id, "momentum")
-	var max_charges: int = momentum.charges_max if momentum else charges
-	GameEvents.charges_changed.emit(charges, max_charges)
+	if _coop.is_coop():
+		var m = ECS.get_component(entity_id, "momentum")
+		var max_charges: int = m.charges_max if m else CoopSession.MAX_SHARED_CHARGES
+		_coop.bank_charge(max_charges)
+		_sync_shared_charges_to_players()
+		return
+	if entity_id == _player_entity_id:
+		var momentum = ECS.get_component(entity_id, "momentum")
+		var max_c: int = momentum.charges_max if momentum else charges
+		GameEvents.charges_changed.emit(charges, max_c)
+
+
+func _on_charge_spent(entity_id: int, charges: int) -> void:
+	if entity_id != _player_entity_id and entity_id != _partner_entity_id:
+		return
+	if _coop.is_coop():
+		_coop.spend_charge()
+		_sync_shared_charges_to_players()
+		return
+	if entity_id == _player_entity_id:
+		var momentum = ECS.get_component(entity_id, "momentum")
+		var max_c: int = momentum.charges_max if momentum else charges
+		GameEvents.charges_changed.emit(charges, max_c)
 
 
 func _on_entity_broken(entity_id: int) -> void:
@@ -844,12 +914,15 @@ func _on_entity_broken(entity_id: int) -> void:
 	elif entity_id != _partner_entity_id:
 		if _gauntlet.active:
 			_gauntlet.record_break()
-		_coop.register_break(1, entity_id)
+		var breaker_slot: int = int(_last_attacker_slot.get(entity_id, 1))
+		_coop.register_break(breaker_slot, entity_id)
 
 
 func _on_entity_recovered(entity_id: int) -> void:
 	if entity_id == _player_entity_id:
 		GameEvents.momentum_recovered.emit()
+	else:
+		_coop.clear_break(entity_id)
 
 
 func _on_echo_activated(_owner_id: int, _echo_entity_id: int) -> void:
@@ -861,25 +934,46 @@ func _on_echo_ended(_echo_entity_id: int) -> void:
 	GameEvents.echo_ended.emit()
 
 
-func _on_parried(defender_id: int, _attacker_id: int) -> void:
+func _player_slot(entity_id: int) -> int:
+	if entity_id == _player_entity_id:
+		return 1
+	if entity_id == _partner_entity_id:
+		return 2
+	return 0
+
+
+func _on_parried(defender_id: int, attacker_id: int) -> void:
 	if defender_id == _player_entity_id and _gauntlet.active:
 		_gauntlet.record_parry()
-	var slot := 1 if defender_id == _player_entity_id else (2 if defender_id == _partner_entity_id else 0)
+	var slot := _player_slot(defender_id)
 	if slot > 0:
+		_last_attacker_slot[attacker_id] = slot
 		var pos = ECS.get_component(defender_id, "position")
 		if pos and _coop.register_parry(slot, Vector2(pos.x, pos.y), _coop_clock):
 			_coop.bank_charge()
+			_sync_shared_charges_to_players()
+			GameEvents.ui_show_message.emit("LINKED DEFLECT!", 1.5)
 	print("Parry!")
 
 
 func _on_combat_attack_hit(attacker_id: int, target_id: int, _damage: int) -> void:
-	var slot := 1 if attacker_id == _player_entity_id else (2 if attacker_id == _partner_entity_id else 0)
-	if slot > 0 and _coop.register_hit(slot, target_id, _coop_clock):
-		var m = ECS.get_component(attacker_id, "momentum")
-		if m:
+	var slot := _player_slot(attacker_id)
+	if slot > 0:
+		_last_attacker_slot[target_id] = slot
+		if _coop.register_hit(slot, target_id, _coop_clock):
 			var msys: MomentumSystem = ECS.get_system(MomentumSystem)
 			if msys:
 				msys.add_momentum(attacker_id, 10.0)
+
+
+func _on_deathblow(attacker_id: int, target_id: int) -> void:
+	var slot := _player_slot(attacker_id)
+	if slot > 0 and _coop.is_deathblow_handoff(slot, target_id):
+		var msys: MomentumSystem = ECS.get_system(MomentumSystem)
+		if msys:
+			msys.add_momentum(attacker_id, 25.0)
+		GameEvents.ui_show_message.emit("DEATHBLOW HANDOFF!", 1.5)
+	_coop.clear_break(target_id)
 
 
 # =============================================================================

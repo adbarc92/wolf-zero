@@ -3,6 +3,9 @@ extends ECSSystem
 ## Processes player input and updates input state components
 
 
+var _p2_prev_keys: Dictionary = {}
+
+
 func _get_required_components() -> Array[String]:
 	return ["input_state", "tag_player"]
 
@@ -12,11 +15,58 @@ func process(_delta: float) -> void:
 		var input = get_component(entity_id, "input_state")
 		if not input.get("is_local", true):
 			continue
+		if has_component(entity_id, "downed") or has_component(entity_id, "dying"):
+			_clear_input(input)
+			continue
 
-		_process_movement_input(input)
-		_process_combat_input(input)
-		_process_ability_input(input)
+		if input.get("control_source", "p1") == "p2_local":
+			_process_p2_local_input(input)
+		else:
+			_process_movement_input(input)
+			_process_combat_input(input)
+			_process_ability_input(input)
 		_update_facing(input)
+
+
+func _clear_input(input: Dictionary) -> void:
+	input.move_direction = 0.0
+	input.jump_just_pressed = false
+	input.jump_pressed = false
+	input.crouch_pressed = false
+	input.attack_light = false
+	input.attack_heavy = false
+	input.dodge_pressed = false
+	input.dash_pressed = false
+	input.parry_pressed = false
+	input.parry_held = false
+	input.echo_pressed = false
+
+
+func _p2_just_pressed(key: int) -> bool:
+	var now := Input.is_physical_key_pressed(key)
+	var prev: bool = _p2_prev_keys.get(key, false)
+	_p2_prev_keys[key] = now
+	return now and not prev
+
+
+## Local co-op P2 controls: J/L move, I jump, K crouch, U light, O heavy, P parry, Y dodge, H dash, N echo.
+func _process_p2_local_input(input: Dictionary) -> void:
+	var left := Input.is_physical_key_pressed(KEY_J)
+	var right := Input.is_physical_key_pressed(KEY_L)
+	input.move_direction = (1.0 if right else 0.0) - (1.0 if left else 0.0)
+	input.jump_just_pressed = _p2_just_pressed(KEY_I)
+	input.jump_pressed = Input.is_physical_key_pressed(KEY_I)
+	input.crouch_pressed = Input.is_physical_key_pressed(KEY_K)
+	input.attack_light = _p2_just_pressed(KEY_U)
+	input.attack_heavy = _p2_just_pressed(KEY_O)
+	if input.attack_heavy:
+		var dir := Vector2(input.move_direction, -1.0 if input.jump_pressed else (1.0 if input.crouch_pressed else 0.0))
+		input.attack_direction = dir.normalized() if dir != Vector2.ZERO else Vector2(input.facing, 0.0)
+	input.dodge_pressed = _p2_just_pressed(KEY_Y)
+	input.dash_pressed = _p2_just_pressed(KEY_H)
+	input.parry_pressed = _p2_just_pressed(KEY_P)
+	input.parry_held = Input.is_physical_key_pressed(KEY_P)
+	input.echo_pressed = _p2_just_pressed(KEY_N)
 
 
 func _process_movement_input(input: Dictionary) -> void:

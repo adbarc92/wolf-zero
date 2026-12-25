@@ -96,6 +96,10 @@ func register_break(slot: int, target_id: int) -> void:
 	_broken_by[target_id] = slot
 
 
+func clear_break(target_id: int) -> void:
+	_broken_by.erase(target_id)
+
+
 ## True when the finisher is not the player who Broke the target.
 func is_deathblow_handoff(finisher_slot: int, target_id: int) -> bool:
 	return is_coop() and _broken_by.get(target_id, finisher_slot) != finisher_slot
@@ -124,14 +128,16 @@ func tick_revive(slot: int, delta: float, in_range: bool, holding: bool) -> Stri
 		return "standing"
 	var channeling := in_range and holding
 	var state: Dictionary = _downed[slot]
-	state.left -= delta
-	state.channel = state.channel + delta if channeling else 0.0
-	if state.channel >= REVIVE_DURATION:
+	var time_to_bleed: float = state.left
+	var time_to_revive: float = REVIVE_DURATION - state.channel
+	if channeling and time_to_revive <= delta and time_to_revive <= time_to_bleed:
 		_downed.erase(slot)
 		return "revived"
+	state.left -= delta
 	if state.left <= 0.0:
 		_downed.erase(slot)
 		return "bled_out"
+	state.channel = state.channel + delta if channeling else 0.0
 	return "channeling" if channeling else "downed"
 
 

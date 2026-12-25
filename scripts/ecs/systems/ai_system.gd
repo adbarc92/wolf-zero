@@ -48,7 +48,7 @@ func _nearest_player(pos: Dictionary) -> Array:
 	var best_pos: Variant = null
 	var best_dist_sq: float = INF
 	for pid in ecs.get_entities_with("tag_player"):
-		if has_component(pid, "dying"):
+		if has_component(pid, "dying") or has_component(pid, "downed"):
 			continue
 		var ppos = ecs.get_component(pid, "position")
 		if not ppos:
