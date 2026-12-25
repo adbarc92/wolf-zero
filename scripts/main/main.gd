@@ -347,16 +347,7 @@ func _spawn_enemy(position: Vector2, enemy_type: String) -> int:
 
 
 func _spawn_boss(position: Vector2, kind: String = "crimson_ronin") -> int:
-	var cfg = {
-		"crimson_ronin": {
-			"name": "Crimson Ronin", "hp": 320, "tint": Color(1.0, 0.25, 0.25),
-			"scale": 1.8, "dmg": 22, "final": false,
-		},
-		"oni_warlord": {
-			"name": "Oni Warlord", "hp": 480, "tint": Color(0.55, 0.4, 0.7),
-			"scale": 2.3, "dmg": 28, "final": true,
-		},
-	}.get(kind, {"name": "Boss", "hp": 320, "tint": Color(1,1,1,1), "scale": 1.8, "dmg": 22, "final": true})
+	var cfg := BossRegistry.get_config(kind)
 	var node = CharacterBody2D.new()
 	node.name = cfg.name.replace(" ", "")
 	node.position = position
@@ -380,6 +371,7 @@ func _spawn_boss(position: Vector2, kind: String = "crimson_ronin") -> int:
 	ECS.add_component(id, "boss", Components.boss(cfg.name))
 	ECS.add_component(id, "tag_enemy", Components.tag_enemy())
 	var bc = ECS.get_component(id, "boss"); bc.kind = kind; bc.is_final = cfg.final
+	bc.max_phases = cfg.max_phases
 	GameEvents.ui_show_message.emit(cfg.name, 2.5)
 	GameEvents.boss_spawned.emit(cfg.name)
 	GameEvents.boss_health.emit(cfg.hp, cfg.hp)
@@ -393,7 +385,7 @@ func _activate_arena(index: int) -> void:
 	_player_spawn = arena.checkpoint
 	var ids: Array = []
 	for spec in arena.enemies:
-		if spec[0] == "crimson_ronin" or spec[0] == "oni_warlord":
+		if BossRegistry.is_boss(spec[0]):
 			ids.append(_spawn_boss(spec[1], spec[0]))
 		else:
 			ids.append(_spawn_enemy(spec[1], spec[0]))
@@ -412,7 +404,7 @@ func _restore_arena(index: int) -> void:
 	var arena = _level.arenas()[index]
 	var ids: Array = []
 	for spec in arena.enemies:
-		if spec[0] == "crimson_ronin" or spec[0] == "oni_warlord":
+		if BossRegistry.is_boss(spec[0]):
 			ids.append(_spawn_boss(spec[1], spec[0]))
 		else:
 			ids.append(_spawn_enemy(spec[1], spec[0]))
