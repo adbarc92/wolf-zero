@@ -35,25 +35,33 @@ func process(delta: float) -> void:
 	_process_playback(delta)
 
 
+const _RECORDING_REQ: Array[String] = ["echo_data", "tag_player"]
+const _ACTIVATION_REQ: Array[String] = ["echo_data", "input_state", "tag_player"]
+
+
 func _process_recording(_delta: float) -> void:
 	## Record player actions continuously
-	var recording_required: Array[String] = ["echo_data", "tag_player"]
-	for entity_id in ecs.get_entities_with_all(recording_required):
-		var echo_data = get_component(entity_id, "echo_data")
+	var echo_table: Dictionary = ecs.get_component_table("echo_data")
+	var pos_table: Dictionary = ecs.get_component_table("position")
+	var vel_table: Dictionary = ecs.get_component_table("velocity")
+	var sprite_table: Dictionary = ecs.get_component_table("sprite")
+	var input_table: Dictionary = ecs.get_component_table("input_state")
+	var weapon_table: Dictionary = ecs.get_component_table("weapon")
+	for entity_id in ecs.get_entities_with_all(_RECORDING_REQ):
+		var echo_data: Dictionary = echo_table[entity_id]
 		if not echo_data.is_recording:
 			continue
 
-		var pos = get_component(entity_id, "position")
-		var vel = get_component(entity_id, "velocity")
-		var sprite = get_component(entity_id, "sprite")
-		var input = get_component(entity_id, "input_state")
-		var weapon = get_component(entity_id, "weapon")
-
+		var pos = pos_table.get(entity_id)
 		if not pos:
 			continue
+		var vel = vel_table.get(entity_id)
+		var sprite = sprite_table.get(entity_id)
+		var input = input_table.get(entity_id)
+		var weapon = weapon_table.get(entity_id)
 
 		# Create frame data
-		var frame = EchoFrame.new(
+		var frame := EchoFrame.new(
 			Vector2(pos.x, pos.y),
 			Vector2(vel.x if vel else 0, vel.y if vel else 0),
 			sprite.animation if sprite else "idle",
@@ -62,21 +70,26 @@ func _process_recording(_delta: float) -> void:
 			weapon.attack_type if weapon else "none"
 		)
 
-		echo_data.recording.append(frame)
+		var rec: Array = echo_data.recording
+		rec.append(frame)
 
 		# Trim recording to max time (assuming 60 FPS)
-		var max_frames = int(echo_data.max_record_time * 60)
-		while echo_data.recording.size() > max_frames:
-			echo_data.recording.pop_front()
+		var max_frames: int = int(echo_data.max_record_time * 60)
+		var excess: int = rec.size() - max_frames
+		if excess == 1:
+			rec.remove_at(0)
+		elif excess > 1:
+			echo_data.recording = rec.slice(excess)
 
 		recording_frame.emit(entity_id)
 
 
 func _process_activation() -> void:
-	var activation_required: Array[String] = ["echo_data", "input_state", "tag_player"]
-	for entity_id in ecs.get_entities_with_all(activation_required):
-		var echo_data = get_component(entity_id, "echo_data")
-		var input = get_component(entity_id, "input_state")
+	var echo_table: Dictionary = ecs.get_component_table("echo_data")
+	var input_table: Dictionary = ecs.get_component_table("input_state")
+	for entity_id in ecs.get_entities_with_all(_ACTIVATION_REQ):
+		var echo_data: Dictionary = echo_table[entity_id]
+		var input: Dictionary = input_table[entity_id]
 
 		if not input.echo_pressed:
 			continue

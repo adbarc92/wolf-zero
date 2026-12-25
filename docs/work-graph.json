@@ -1,0 +1,42 @@
+{
+  "schema": "work-graph.v1",
+  "repo": "adbarc92/wolf-zero",
+  "updated": "2026-12-25",
+  "nodes": [
+    {
+      "id": "M1-COMBAT-ADR0001",
+      "title": "ADR 0001 Momentum / Charge / Break / Deathblow + Parry Whiff Cost",
+      "status": "done",
+      "dependsOn": [],
+      "pr": "#28, #30"
+    },
+    {
+      "id": "M2-CLEANUP-LEVELS-BOSSES",
+      "title": "ADR 0003 Cleanup + Levels 3-6 + Bosses 3-4 (Geisha Network, Iron Daimyo)",
+      "status": "done",
+      "dependsOn": ["M1-COMBAT-ADR0001"],
+      "pr": "#32"
+    },
+    {
+      "id": "M3-GAUNTLET-COOP",
+      "title": "Repeatable Boss Gauntlet (§2.11) + Ad-Hoc Local Co-op (§2.5 / ADR 0002)",
+      "status": "done",
+      "dependsOn": ["M2-CLEANUP-LEVELS-BOSSES"],
+      "pr": "#33"
+    },
+    {
+      "id": "M4-PERF-ATLAS-VERIFY",
+      "title": "Neon perf-audit (O(1) ECS + ratcheted oracle) + Atlas v2 + verify-wolf-zero",
+      "status": "done",
+      "dependsOn": ["M3-GAUNTLET-COOP"],
+      "pr": "#34"
+    },
+    {
+      "id": "M5-ANDROID-DEVICE-PLAYTEST",
+      "title": "Physical Android APK install, touch reach, OGG playback, and combat feel tuning",
+      "status": "blocked",
+      "blockedBy": "hardware-owner-device",
+      "dependsOn": ["M4-PERF-ATLAS-VERIFY"]
+    }
+  ]
+}

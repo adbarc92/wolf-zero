@@ -96,17 +96,19 @@ static func pick_pattern(phase: int, tick: int) -> String:
 
 var _tick := 0
 
-func _nearest_player_pos(pos: Dictionary) -> Variant:
+func _nearest_player_pos(pos: Dictionary, player_positions: Array) -> Variant:
+	var n: int = player_positions.size()
+	if n == 0:
+		return null
+	if n == 1:
+		return player_positions[0]
 	var best_pos: Variant = null
 	var best_dist_sq: float = INF
-	for pid in ecs.get_entities_with("tag_player"):
-		if has_component(pid, "dying") or has_component(pid, "downed"):
-			continue
-		var ppos = ecs.get_component(pid, "position")
-		if not ppos:
-			continue
-		var dx: float = ppos.x - pos.x
-		var dy: float = ppos.y - pos.y
+	var px: float = pos.x
+	var py: float = pos.y
+	for ppos in player_positions:
+		var dx: float = ppos.x - px
+		var dy: float = ppos.y - py
 		var d2: float = dx * dx + dy * dy
 		if d2 < best_dist_sq:
 			best_dist_sq = d2
@@ -115,15 +117,29 @@ func _nearest_player_pos(pos: Dictionary) -> Variant:
 
 
 func process(delta: float) -> void:
-	for entity_id in get_entities():
-		if has_component(entity_id, "dying"):
+	var bosses: Array[int] = get_entities()
+	if bosses.is_empty():
+		return
+	var pos_table: Dictionary = ecs.get_component_table("position")
+	var dying_table: Dictionary = ecs.get_component_table("dying")
+	var downed_table: Dictionary = ecs.get_component_table("downed")
+	var player_positions: Array = []
+	for pid in ecs.get_entities_with("tag_player"):
+		if dying_table.has(pid) or downed_table.has(pid):
+			continue
+		var pp = pos_table.get(pid)
+		if pp != null:
+			player_positions.append(pp)
+
+	for entity_id in bosses:
+		if dying_table.has(entity_id):
 			continue
 		var boss = get_component(entity_id, "boss")
-		var pos = get_component(entity_id, "position")
+		var pos = pos_table[entity_id]
 		var health = get_component(entity_id, "health")
 		var weapon = get_component(entity_id, "weapon")
 		var vel = get_component(entity_id, "velocity")
-		var ppos: Variant = _nearest_player_pos(pos)
+		var ppos: Variant = _nearest_player_pos(pos, player_positions)
 
 		if health:
 			var ph := phase_for_hp(health.current, health.max, boss.get("max_phases", PHASE_MAX))

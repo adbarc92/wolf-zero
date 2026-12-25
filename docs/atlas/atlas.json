@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "kitVersion": "2.0.0",
+  "sources": [
+    "**/*.gd",
+    "**/*.tscn"
+  ],
+  "modules": [
+    {
+      "name": "ecs",
+      "globs": ["scripts/ecs/**"],
+      "form": "docs/atlas/forms/combat-momentum.md"
+    },
+    {
+      "name": "autoload",
+      "globs": ["scripts/autoload/**"],
+      "form": "docs/atlas/forms/combat-momentum.md"
+    },
+    {
+      "name": "ui",
+      "globs": ["scripts/ui/**"],
+      "form": "docs/atlas/forms/combat-momentum.md"
+    },
+    {
+      "name": "levels",
+      "globs": ["scripts/levels/**"],
+      "form": "docs/atlas/forms/levels-and-coop.md"
+    },
+    {
+      "name": "modes",
+      "globs": ["scripts/modes/**"],
+      "form": "docs/atlas/forms/levels-and-coop.md"
+    },
+    {
+      "name": "coop",
+      "globs": ["scripts/coop/**"],
+      "form": "docs/atlas/forms/levels-and-coop.md"
+    },
+    {
+      "name": "main",
+      "globs": ["scripts/main/**"],
+      "form": "docs/atlas/forms/levels-and-coop.md"
+    }
+  ],
+  "unmappedOnPurpose": [
+    "addons/**",
+    "assets/**",
+    "docs/**",
+    "test/**",
+    "tools/**"
+  ],
+  "checks": {
+    "docs": "shadow",
+    "formchange": "shadow",
+    "lint": "shadow",
+    "duty": "shadow"
+  }
+}

@@ -11,6 +11,9 @@ var ecs: Node = null
 ## Whether this system is currently processing
 var enabled: bool = true
 
+var _required_cache: Array[String] = []
+var _required_cached: bool = false
+
 
 ## Override to specify which components this system requires
 func _get_required_components() -> Array[String]:
@@ -19,7 +22,8 @@ func _get_required_components() -> Array[String]:
 
 ## Called when the system is registered with ECS
 func _on_registered() -> void:
-	pass
+	_required_cache = _get_required_components()
+	_required_cached = true
 
 
 ## Called when the system is unregistered from ECS
@@ -34,10 +38,12 @@ func process(_delta: float) -> void:
 
 ## Helper: Get all entities this system should process
 func get_entities() -> Array[int]:
-	var required = _get_required_components()
-	if required.is_empty():
+	if not _required_cached:
+		_required_cache = _get_required_components()
+		_required_cached = true
+	if _required_cache.is_empty():
 		return []
-	return ecs.get_entities_with_all(required)
+	return ecs.get_entities_with_all(_required_cache)
 
 
 ## Helper: Get component data for an entity

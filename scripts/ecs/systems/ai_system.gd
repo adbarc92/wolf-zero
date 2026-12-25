@@ -8,19 +8,36 @@ signal enemy_lost_player(enemy_id: int)
 signal enemy_attack_started(enemy_id: int)
 
 
+var _tick_players: Array = []
+
+
 func _get_required_components() -> Array[String]:
 	return ["ai", "position"]
 
 
 func process(delta: float) -> void:
+	# Hoist living player positions and component tables once per physics tick.
+	var pos_table: Dictionary = ecs.get_component_table("position")
+	var ai_table: Dictionary = ecs.get_component_table("ai")
+	var vel_table: Dictionary = ecs.get_component_table("velocity")
+	var enemy_table: Dictionary = ecs.get_component_table("enemy")
+	var dying_table: Dictionary = ecs.get_component_table("dying")
+	var downed_table: Dictionary = ecs.get_component_table("downed")
+	var echoes: Array[int] = ecs.get_entities_with("tag_echo")
+
+	_tick_players.clear()
+	for pid in ecs.get_entities_with("tag_player"):
+		if dying_table.has(pid) or downed_table.has(pid):
+			continue
+		var ppos = pos_table.get(pid)
+		if ppos != null:
+			_tick_players.append([pid, ppos])
+
 	for entity_id in get_entities():
-		var ai = get_component(entity_id, "ai")
-		var pos = get_component(entity_id, "position")
-		var vel = get_component(entity_id, "velocity")
-		var enemy = get_component(entity_id, "enemy")
-		var nearest := _nearest_player(pos)
-		var player_id: int = nearest[0]
-		var player_pos: Variant = nearest[1]
+		var ai: Dictionary = ai_table[entity_id]
+		var pos: Dictionary = pos_table[entity_id]
+		var vel = vel_table.get(entity_id)
+		var enemy = enemy_table.get(entity_id)
 
 		# Update cooldowns
 		if ai.attack_cooldown > 0:
@@ -29,11 +46,12 @@ func process(delta: float) -> void:
 		# State machine
 		match ai.state:
 			"idle":
-				_process_idle(entity_id, ai, pos, player_pos, player_id)
+				var nearest := _nearest_player(pos)
+				_process_idle(entity_id, ai, pos, nearest[1], nearest[0])
 			"patrol":
 				_process_patrol(entity_id, ai, pos, vel, delta)
 			"chase":
-				_process_chase(entity_id, ai, pos, vel, player_pos, player_id, delta)
+				_process_chase(entity_id, ai, pos, vel, enemy, pos_table, echoes, delta)
 			"attack":
 				_process_attack(entity_id, ai, enemy, delta)
 			"telegraph":
@@ -44,21 +62,24 @@ func process(delta: float) -> void:
 
 ## Returns [entity_id, position_dict] of the closest living player to `pos`, or [-1, null].
 func _nearest_player(pos: Dictionary) -> Array:
+	var n: int = _tick_players.size()
+	if n == 0:
+		return [-1, null]
+	if n == 1:
+		return _tick_players[0]
 	var best_id: int = -1
 	var best_pos: Variant = null
 	var best_dist_sq: float = INF
-	for pid in ecs.get_entities_with("tag_player"):
-		if has_component(pid, "dying") or has_component(pid, "downed"):
-			continue
-		var ppos = ecs.get_component(pid, "position")
-		if not ppos:
-			continue
-		var dx: float = ppos.x - pos.x
-		var dy: float = ppos.y - pos.y
+	var px: float = pos.x
+	var py: float = pos.y
+	for entry in _tick_players:
+		var ppos: Dictionary = entry[1]
+		var dx: float = ppos.x - px
+		var dy: float = ppos.y - py
 		var d2: float = dx * dx + dy * dy
 		if d2 < best_dist_sq:
 			best_dist_sq = d2
-			best_id = pid
+			best_id = entry[0]
 			best_pos = ppos
 	return [best_id, best_pos]
 
@@ -130,46 +151,46 @@ static func support_heal(current: int, max_hp: int, amount: int) -> int:
 	return min(max_hp, current + amount)
 
 
-# _player_pos / _player_id are vestigial: chase resolves its target through
-# ai.target_entity, which the caller has already set.
 func _process_chase(
-	entity_id: int, ai: Dictionary, pos: Dictionary, vel: Dictionary,
-	_player_pos: Variant, _player_id: int, _delta: float
+	entity_id: int, ai: Dictionary, pos: Dictionary, vel: Variant,
+	enemy: Variant, pos_table: Dictionary, echoes: Array[int], _delta: float
 ) -> void:
-	var enemy = get_component(entity_id, "enemy")
 	# Aggro: a nearby echo decoy steals the enemy's attention.
-	if ai.can_be_distracted:
-		var echoes = ecs.get_entities_with("tag_echo")
+	if ai.can_be_distracted and not echoes.is_empty():
+		var r_sq: float = ai.detection_range * ai.detection_range
 		for echo_id in echoes:
-			var echo_pos = ecs.get_component(echo_id, "position")
+			var echo_pos = pos_table.get(echo_id)
 			if echo_pos == null:
 				continue
-			var d_echo = Vector2(echo_pos.x - pos.x, echo_pos.y - pos.y).length()
-			if d_echo <= ai.detection_range and ai.target_entity != echo_id:
+			var ex: float = echo_pos.x - pos.x
+			var ey: float = echo_pos.y - pos.y
+			if ex * ex + ey * ey <= r_sq and ai.target_entity != echo_id:
 				ai.target_entity = echo_id
 				break
 
-	# Check if target still valid
-	if ai.target_entity < 0 or not ecs.entity_exists(ai.target_entity):
+	# Check if target still valid (single O(1) lookup covers existence + position)
+	var target_id: int = ai.target_entity
+	if target_id < 0 or not pos_table.has(target_id):
 		ai.state = "idle"
 		ai.target_entity = -1
 		enemy_lost_player.emit(entity_id)
 		return
 
-	var target_pos = ecs.get_component(ai.target_entity, "position")
-	if not target_pos:
-		ai.state = "idle"
-		return
+	var target_pos: Dictionary = pos_table[target_id]
 
-	# Check if lost player
-	var distance = Vector2(target_pos.x - pos.x, target_pos.y - pos.y).length()
-	if distance > ai.detection_range * 1.5:
+	# Check if lost player (avoid Vector2 allocation on every chasing enemy)
+	var dx: float = target_pos.x - pos.x
+	var dy: float = target_pos.y - pos.y
+	var dist_sq: float = dx * dx + dy * dy
+	var lose_range: float = ai.detection_range * 1.5
+	if dist_sq > lose_range * lose_range:
 		ai.state = "idle"
 		ai.target_entity = -1
 		enemy_lost_player.emit(entity_id)
 		return
 
-	if enemy and enemy.get("behavior", "melee") == "support":
+	var behavior: String = enemy.get("behavior", "melee") if enemy != null else "melee"
+	if behavior == "support":
 		# Keep distance from the player.
 		if vel and target_pos:
 			var to_player = target_pos.x - pos.x
@@ -184,13 +205,13 @@ func _process_chase(
 			for ally in ecs.get_entities_with("tag_enemy"):
 				if ally == entity_id:
 					continue
-				var apos = ecs.get_component(ally, "position")
+				var apos = pos_table.get(ally)
 				var ah = ecs.get_component(ally, "health")
 				if apos and ah and Vector2(apos.x - pos.x, apos.y - pos.y).length() <= 400.0:
 					ah.current = support_heal(ah.current, ah.max, 12)
 		return
 
-	if enemy and enemy.get("behavior", "melee") == "shinobi":
+	if behavior == "shinobi":
 		var spr = get_component(entity_id, "sprite")
 		if enemy.cloak_timer > 0.0:
 			enemy.cloak_timer -= _delta
@@ -208,7 +229,8 @@ func _process_chase(
 		# fall through to normal chase (range->telegraph->attack)
 
 	# Check if in attack range
-	if distance <= ai.attack_range and ai.attack_cooldown <= 0:
+	var atk_r: float = ai.attack_range
+	if dist_sq <= atk_r * atk_r and ai.attack_cooldown <= 0:
 		ai.state = "telegraph"
 		return
 
@@ -286,9 +308,10 @@ func _process_stagger(entity_id: int, ai: Dictionary, delta: float) -> void:
 func _can_detect_player(ai: Dictionary, pos: Dictionary, player_pos: Variant) -> bool:
 	if not player_pos:
 		return false
-
-	var distance = Vector2(player_pos.x - pos.x, player_pos.y - pos.y).length()
-	return distance <= ai.detection_range
+	var dx: float = player_pos.x - pos.x
+	var dy: float = player_pos.y - pos.y
+	var r: float = ai.detection_range
+	return dx * dx + dy * dy <= r * r
 
 
 ## Set patrol points for an enemy

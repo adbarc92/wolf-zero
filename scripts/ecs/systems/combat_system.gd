@@ -27,9 +27,13 @@ func process(delta: float) -> void:
 	_process_hitboxes()
 
 
+const _INPUT_ENTITIES: Array[String] = ["weapon", "input_state"]
+
+
 func _process_attack_timers(delta: float) -> void:
+	var weapon_table: Dictionary = ecs.get_component_table("weapon")
 	for entity_id in ecs.get_entities_with("weapon"):
-		var weapon = get_component(entity_id, "weapon")
+		var weapon: Dictionary = weapon_table[entity_id]
 
 		# Update attack timer
 		if weapon.attack_timer > 0:
@@ -47,10 +51,11 @@ func _process_attack_timers(delta: float) -> void:
 
 
 func _process_attack_inputs() -> void:
-	var input_entities: Array[String] = ["weapon", "input_state"]
-	for entity_id in ecs.get_entities_with_all(input_entities):
-		var weapon = get_component(entity_id, "weapon")
-		var input = get_component(entity_id, "input_state")
+	var weapon_table: Dictionary = ecs.get_component_table("weapon")
+	var input_table: Dictionary = ecs.get_component_table("input_state")
+	for entity_id in ecs.get_entities_with_all(_INPUT_ENTITIES):
+		var weapon: Dictionary = weapon_table[entity_id]
+		var input: Dictionary = input_table[entity_id]
 
 		# Can't attack while already attacking
 		if weapon.is_attacking:
@@ -128,25 +133,45 @@ static func resolve_facing(input_state, velocity, enemy) -> int:
 
 func _process_hitboxes() -> void:
 	# Get all entities with active hitboxes
+	var weapon_table: Dictionary = ecs.get_component_table("weapon")
+	var pos_table: Dictionary = ecs.get_component_table("position")
+	var input_table: Dictionary = ecs.get_component_table("input_state")
+	var vel_table: Dictionary = ecs.get_component_table("velocity")
+	var enemy_table: Dictionary = ecs.get_component_table("enemy")
+	var col_table: Dictionary = ecs.get_component_table("collision")
+	var health_table: Dictionary = ecs.get_component_table("health")
+	var boss_table: Dictionary = ecs.get_component_table("boss")
+	var player_tag_table: Dictionary = ecs.get_component_table("tag_player")
+	var echo_tag_table: Dictionary = ecs.get_component_table("tag_echo")
+
 	for attacker_id in ecs.get_entities_with("weapon"):
-		var weapon = get_component(attacker_id, "weapon")
+		var weapon: Dictionary = weapon_table[attacker_id]
 		if not weapon.hitbox_active:
 			continue
 
-		var attacker_pos = get_component(attacker_id, "position")
+		var attacker_pos = pos_table.get(attacker_id)
 		if not attacker_pos:
 			continue
 
-		var attacker_input = get_component(attacker_id, "input_state")
-		var attacker_vel = get_component(attacker_id, "velocity")
-		var attacker_enemy = get_component(attacker_id, "enemy")
-		var facing = resolve_facing(attacker_input, attacker_vel, attacker_enemy)
-		var is_player_team = _is_player_team(attacker_id)
+		var facing: int = resolve_facing(
+			input_table.get(attacker_id),
+			vel_table.get(attacker_id),
+			enemy_table.get(attacker_id)
+		)
+		var is_player_team: bool = player_tag_table.has(attacker_id) or echo_tag_table.has(attacker_id)
+		var attacker_is_boss: bool = boss_table.has(attacker_id)
+		var target_tag := "tag_enemy" if is_player_team else "tag_player"
 
-		# Check against potential targets
-		var target_tag = "tag_enemy" if is_player_team else "tag_player"
 		for target_id in ecs.get_entities_with(target_tag):
-			if _check_hit(attacker_id, target_id, facing):
+			var target_pos = pos_table.get(target_id)
+			var target_health = health_table.get(target_id)
+			if not target_pos or not target_health or target_health.invincible or not col_table.has(target_id):
+				continue
+			var dx: float = target_pos.x - attacker_pos.x
+			if (facing > 0 and dx < 0.0) or (facing < 0 and dx > 0.0):
+				continue
+			var attack_width: float = 72.0 if (attacker_is_boss or boss_table.has(target_id)) else 40.0
+			if absf(dx) <= 60.0 and absf(target_pos.y - attacker_pos.y) <= attack_width:
 				_apply_damage(attacker_id, target_id, weapon)
 
 
