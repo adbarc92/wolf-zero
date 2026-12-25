@@ -19,7 +19,7 @@ func process(delta: float) -> void:
 
 		# Update cooldown
 		if dodge.dodge_cooldown > 0:
-			dodge.dodge_cooldown = max(0, dodge.dodge_cooldown - delta)
+			dodge.dodge_cooldown = maxf(0.0, dodge.dodge_cooldown - delta)
 
 		# Check for dodge input
 		if input.dodge_pressed and not dodge.is_dodging and dodge.dodge_cooldown <= 0:
@@ -41,7 +41,7 @@ func _start_dodge(entity_id: int, dodge: Dictionary) -> void:
 	dodge_started.emit(entity_id)
 
 
-func _process_dodge(entity_id: int, dodge: Dictionary, health: Dictionary, delta: float) -> void:
+func _process_dodge(entity_id: int, dodge: Dictionary, health, delta: float) -> void:
 	dodge.dodge_timer += delta
 
 	# Handle invincibility frames

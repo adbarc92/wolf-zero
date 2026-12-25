@@ -33,6 +33,9 @@ var _boss_label: Label
 var _boss_bar_width: float = 600.0
 var _boss_max_hp: int = 1
 
+# Message banner (built in code, top-center under the boss bar, hidden when idle)
+var _message_banner: Label
+
 # =============================================================================
 # STATE
 # =============================================================================
@@ -56,6 +59,8 @@ var _echo_ready: bool = false
 var _combo_count: int = 0
 var _combo_timer: float = 0.0
 var _combo_display_duration: float = 2.0
+
+var _message_timer: float = 0.0
 
 # Damage bar lerp
 var _damage_bar_target: float = 250.0
@@ -81,6 +86,7 @@ func _ready() -> void:
 	_build_boss_bar()
 	_build_lives_label()
 	_build_charges_label()
+	_build_message_banner()
 	_connect_signals()
 	# Deferred so bar sizes are applied after the initial layout pass
 	# (avoids "anchors will override size after _ready" warnings).
@@ -97,12 +103,14 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_update_damage_bar(delta)
 	_update_combo_timer(delta)
+	_update_message_banner(delta)
 
 
 func _connect_signals() -> void:
 	GameEvents.ui_update_health.connect(_on_health_updated)
 	GameEvents.ui_update_momentum.connect(_on_momentum_updated)
 	GameEvents.ui_show_damage_number.connect(_on_show_damage_number)
+	GameEvents.ui_show_message.connect(_on_show_message)
 
 	GameEvents.charges_changed.connect(_on_charges_changed)
 	GameEvents.momentum_broken.connect(_on_momentum_broken)
@@ -405,6 +413,43 @@ func _on_boss_health(current: int, max_hp: int) -> void:
 func _on_boss_defeated() -> void:
 	if _boss_container:
 		_boss_container.visible = false
+
+
+# =============================================================================
+# MESSAGE BANNER
+# =============================================================================
+
+func _build_message_banner() -> void:
+	var label := Label.new()
+	label.name = "MessageBanner"
+	# Full width with centered text, directly under the boss bar.
+	label.anchor_right = 1.0
+	label.offset_top = 84.0
+	label.offset_bottom = 118.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 1)
+	label.add_theme_font_size_override("font_size", 24)
+	label.visible = false
+	add_child(label)
+	_message_banner = label
+
+
+func _on_show_message(text: String, duration: float) -> void:
+	_message_banner.text = text
+	_message_banner.visible = true
+	_message_timer = duration
+
+
+func _update_message_banner(delta: float) -> void:
+	if not _message_banner.visible:
+		return
+	_message_timer -= delta
+	if _message_timer <= 0.0:
+		_message_banner.visible = false
 
 
 # =============================================================================

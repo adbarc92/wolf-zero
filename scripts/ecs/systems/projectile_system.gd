@@ -37,6 +37,12 @@ func process(delta: float) -> void:
 			var tparry = ecs.get_component(tid, "parry")
 			if tparry and tparry.is_parrying:
 				tparry.is_parrying = false
+				# A reflect is a landed parry: no whiff penalty, full Momentum gain.
+				tparry.connected = true
+				var mom = get_component(tid, "momentum")
+				var mom_sys = ecs.get_system(MomentumSystem)
+				if mom and mom_sys:
+					mom_sys.add_momentum(tid, mom.gain_parry)
 				proj.team = "player" if proj.team == "enemy" else "enemy"
 				proj.direction = -proj.direction
 				proj.elapsed = 0.0

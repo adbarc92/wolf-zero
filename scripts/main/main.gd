@@ -20,6 +20,9 @@ var _level: Level
 
 static func archetype(kind: String) -> Dictionary:
 	match kind:
+		"ronin_drone":
+			return {"health": 50, "damage": 18, "speed": 210.0, "armor_hits": 0,
+				"is_ranged": false, "detection": 320.0, "attack_range": 52.0, "tint": Color(0.95, 0.9, 1.0)}
 		"cyber_ashigaru":
 			return {"health": 30, "damage": 14, "speed": 260.0, "armor_hits": 0,
 				"is_ranged": true, "detection": 420.0, "attack_range": 320.0, "tint": Color(0.7, 1.0, 0.8)}
@@ -160,6 +163,7 @@ func _start_level() -> void:
 	_player_entity_id = _spawn_player(_player_spawn)
 	GameState.player_entity_id = _player_entity_id
 	_build_level()
+	GameEvents.ui_show_message.emit(_level.display_name, 2.5)
 
 
 func _clear_level() -> void:
@@ -536,16 +540,6 @@ func _living_count(ids: Array) -> int:
 		if ECS.entity_exists(eid):
 			n += 1
 	return n
-
-
-func _show_victory() -> void:
-	if has_node("WinLayer"):
-		return
-	var layer := CanvasLayer.new()
-	layer.name = "WinLayer"
-	layer.layer = 50
-	layer.add_child(WinLabel.new())
-	add_child(layer)
 
 
 static func _respawn_player_state(health: Dictionary, pos: Dictionary, spawn: Vector2) -> void:
