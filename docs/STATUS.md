@@ -21,9 +21,9 @@ blocked, `ECS` hot paths are **6.0× faster overall (16.0× on ECS queries)** vi
 O(1) entity sets and cached immutable snapshots, and **Atlas v2** shadow Forms +
 gates + `.agents/skills/verify-wolf-zero/SKILL.md` guard the codebase.
 
-**293/293 GUT tests pass** (1,157 asserts, 0 orphans), headless boot smoke exits
+**297/297 GUT tests pass** (1,170 asserts, 0 orphans), headless boot smoke exits
 0, ratcheted Neon perf oracle passes with bit-identical digests, and Atlas v2
-parity + 8/8 sabotage/control fixtures pass. The only remaining pre-release item
+parity + 9/9 sabotage/control fixtures pass. The only remaining pre-release item
 is **owner hardware playtesting on a physical Android device** (Tier 2 / hardware
 gated).
 
@@ -42,11 +42,11 @@ gated).
 
 | Area | State |
 |---|---|
-| Tests | **293/293 GUT passing** (1,157 asserts, 0 orphans) |
-| Perf Oracle | **190.92 ms** vs 1,148.13 ms baseline (**6.01× total / 16.02× ECS queries**), ratcheted |
+| Tests | **297/297 GUT passing** (1,170 asserts, 0 orphans) |
+| Perf Oracle | **176.10 ms** vs 1,148.13 ms baseline (**6.52× total / 13.02× ECS queries**), ratcheted |
 | Headless boot | `main.tscn` boots clean, exit 0 (`ECS initialized with 14 systems`) |
 | Import & Lint | `--import` clean; `gdlint` clean on all touched scripts + `test/` |
-| Atlas v2 | 2 shadow Forms (`combat-momentum`, `levels-and-coop`), 6 guarded invariants, 8/8 sabotage tests |
+| Atlas v2 | 2 shadow Forms (`combat-momentum`, `levels-and-coop`), 6 guarded invariants, 9/9 sabotage tests |
 | Android export | Signed debug APK builds; **needs physical Android device playtest** |
 
 ### Open PRs

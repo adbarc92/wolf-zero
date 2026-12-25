@@ -57,12 +57,21 @@ for (const dir of ['scripts/ui', 'scenes/ui']) {
   }
 }
 
-// INV-CM-03: ECS uses O(1) _entity_set + query caches and has no O(N) `in _entities` scans
+// INV-CM-03: ECS uses O(1) _entity_set + read-only query cache hits and has no O(N) `in _entities` scans
 const ecsSrc = readText(root, 'scripts/ecs/ecs.gd');
 for (const required of ['_entity_set', '_single_query_cache', '_pair_query_cache', '_multi_query_cache']) {
   if (!ecsSrc.includes(required)) {
     errors.push(`INV-CM-03: scripts/ecs/ecs.gd missing O(1) index/cache symbol "${required}"`);
   }
+}
+if (!/_single_query_cache\.get\([^\n]+\)\r?\n\s*if cached != null:\r?\n\s*return cached/.test(ecsSrc)) {
+  errors.push('INV-CM-03: scripts/ecs/ecs.gd single-component query cache hit return bypassed');
+}
+if (!/_multi_query_cache\.get\([^\n]+\)\r?\n\s*if cached != null:\r?\n\s*return cached/.test(ecsSrc)) {
+  errors.push('INV-CM-03: scripts/ecs/ecs.gd multi-component query cache hit return bypassed');
+}
+if (!ecsSrc.includes('result.make_read_only()')) {
+  errors.push('INV-CM-03: scripts/ecs/ecs.gd must freeze cached query snapshots via make_read_only()');
 }
 if (/\bin\s+_entities\b/.test(ecsSrc)) {
   errors.push('INV-CM-03: scripts/ecs/ecs.gd contains O(N) linear `in _entities` scan');

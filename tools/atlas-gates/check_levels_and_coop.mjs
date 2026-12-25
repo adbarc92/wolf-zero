@@ -42,11 +42,12 @@ if (!levelBaseSrc.includes('func arena_to_activate_for_players(')) {
 if (!mainSrc.includes('arena_to_activate_for_players(')) {
   errors.push('INV-LC-02: scripts/main/main.gd must call arena_to_activate_for_players()');
 }
-if (!aiSrc.includes('"downed"') || !aiSrc.includes('"dying"')) {
-  errors.push('INV-LC-02: scripts/ecs/systems/ai_system.gd must exclude both dying and downed players');
+const exclusionPattern = /if\s+(?:dying_table\.has\([^)]+\)\s+or\s+downed_table\.has\([^)]+\)|has_component\([^,]+,\s*"dying"\)\s+or\s+has_component\([^,]+,\s*"downed"\))\s*:/;
+if (!exclusionPattern.test(aiSrc)) {
+  errors.push('INV-LC-02: scripts/ecs/systems/ai_system.gd must actively exclude both dying and downed players');
 }
-if (!bossSysSrc.includes('"downed"') || !bossSysSrc.includes('"dying"')) {
-  errors.push('INV-LC-02: scripts/ecs/systems/boss_system.gd must exclude both dying and downed players');
+if (!exclusionPattern.test(bossSysSrc)) {
+  errors.push('INV-LC-02: scripts/ecs/systems/boss_system.gd must actively exclude both dying and downed players');
 }
 
 // INV-LC-03: BossGauntlet enforces no heals between bouts (FR-GNT-004) and carries Charges (FR-GNT-005)

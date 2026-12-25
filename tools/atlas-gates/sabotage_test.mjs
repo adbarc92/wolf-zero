@@ -84,11 +84,27 @@ const cases = [
     expectTag: 'INV-CM-02',
   },
   {
-    name: 'sabotage INV-CM-03: re-introduce O(N) `in _entities` scan',
+    name: 'sabotage INV-CM-03a: re-introduce O(N) `in _entities` scan',
     gate: 'tools/atlas-gates/check_combat_and_scope.mjs',
     mutate: (dir) => {
       const p = path.join(dir, 'scripts/ecs/ecs.gd');
       fs.appendFileSync(p, '\nfunc _bad(id: int) -> bool:\n\treturn id in _entities\n');
+    },
+    expectCode: 1,
+    expectTag: 'INV-CM-03',
+  },
+  {
+    name: 'sabotage INV-CM-03b: bypass multi-query cache hit while keeping declarations',
+    gate: 'tools/atlas-gates/check_combat_and_scope.mjs',
+    mutate: (dir) => {
+      const p = path.join(dir, 'scripts/ecs/ecs.gd');
+      fs.writeFileSync(
+        p,
+        fs.readFileSync(p, 'utf8').replace(
+          /var cached: Variant = _multi_query_cache\.get\(component_types\)\r?\n\tif cached != null:\r?\n\t\treturn cached/,
+          'var _ignored_cache: Variant = _multi_query_cache.get(component_types)'
+        )
+      );
     },
     expectCode: 1,
     expectTag: 'INV-CM-03',
@@ -104,11 +120,14 @@ const cases = [
     expectTag: 'INV-LC-01',
   },
   {
-    name: 'sabotage INV-LC-02: remove downed check from BossSystem',
+    name: 'sabotage INV-LC-02: drop downed_table.has(pid) branch while preserving table lookup',
     gate: 'tools/atlas-gates/check_levels_and_coop.mjs',
     mutate: (dir) => {
       const p = path.join(dir, 'scripts/ecs/systems/boss_system.gd');
-      fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replaceAll('"downed"', '"unused_tag"'));
+      fs.writeFileSync(
+        p,
+        fs.readFileSync(p, 'utf8').replace('if dying_table.has(pid) or downed_table.has(pid):', 'if dying_table.has(pid):')
+      );
     },
     expectCode: 1,
     expectTag: 'INV-LC-02',

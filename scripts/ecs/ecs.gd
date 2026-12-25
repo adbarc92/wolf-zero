@@ -78,17 +78,20 @@ func destroy_entity(entity_id: int) -> void:
 	if not _entity_set.has(entity_id):
 		return
 
-	# Remove only components actually owned by this entity
+	# Remove only components actually owned by this entity.
+	# Invalidate query caches and ownership BEFORE emitting component_removed
+	# so synchronous listeners observe consistent ECS state.
 	var owned: Variant = _entity_components.get(entity_id)
 	if owned != null and not owned.is_empty():
 		var types: Array = owned.keys()
 		for component_type in types:
 			var table: Variant = _components.get(component_type)
 			if table != null and table.erase(entity_id):
+				owned.erase(component_type)
 				_single_query_cache.erase(component_type)
+				_pair_query_cache.clear()
+				_multi_query_cache.clear()
 				component_removed.emit(entity_id, component_type)
-		_pair_query_cache.clear()
-		_multi_query_cache.clear()
 	_entity_components.erase(entity_id)
 
 	# Remove node mapping
@@ -183,7 +186,7 @@ func has_components(entity_id: int, component_types: Array[String]) -> bool:
 	return true
 
 
-## Get all entities with a specific component (cached snapshot)
+## Get all entities with a specific component (read-only cached snapshot)
 func get_entities_with(component_type: String) -> Array[int]:
 	var cached: Variant = _single_query_cache.get(component_type)
 	if cached != null:
@@ -193,11 +196,12 @@ func get_entities_with(component_type: String) -> Array[int]:
 		return _EMPTY_ENTITIES
 	var result: Array[int] = []
 	result.assign(table.keys())
+	result.make_read_only()
 	_single_query_cache[component_type] = result
 	return result
 
 
-## Get all entities with ALL specified components (cached, smallest-table-first)
+## Get all entities with ALL specified components (read-only cached, smallest-table-first)
 func get_entities_with_all(component_types: Array[String]) -> Array[int]:
 	var count: int = component_types.size()
 	if count == 0:
@@ -207,10 +211,12 @@ func get_entities_with_all(component_types: Array[String]) -> Array[int]:
 	if count == 2:
 		return _get_entities_with_pair(component_types[0], component_types[1])
 
-	var key: String = ",".join(component_types)
-	var cached: Variant = _multi_query_cache.get(key)
+	var cached: Variant = _multi_query_cache.get(component_types)
 	if cached != null:
 		return cached
+
+	var key: Array[String] = component_types.duplicate()
+	key.make_read_only()
 
 	# Pick the smallest component table as the scan driver.
 	var tables: Array = []
@@ -238,6 +244,7 @@ func get_entities_with_all(component_types: Array[String]) -> Array[int]:
 		if ok:
 			result.append(eid)
 
+	result.make_read_only()
 	_multi_query_cache[key] = result
 	return result
 
@@ -264,6 +271,7 @@ func _get_entities_with_pair(c0: String, c1: String) -> Array[int]:
 	for eid in small.keys():
 		if large.has(eid):
 			result.append(eid)
+	result.make_read_only()
 	inner[c1] = result
 	return result
 
@@ -285,7 +293,9 @@ func get_all_components(entity_id: int) -> Dictionary:
 func register_system(system: ECSSystem) -> void:
 	system.ecs = self
 	_systems.append(system)
-	_systems_by_script[system.get_script()] = system
+	var script: Variant = system.get_script()
+	if not _systems_by_script.has(script):
+		_systems_by_script[script] = system
 	system._on_registered()
 
 
@@ -293,8 +303,13 @@ func register_system(system: ECSSystem) -> void:
 func unregister_system(system: ECSSystem) -> void:
 	system._on_unregistered()
 	_systems.erase(system)
-	if _systems_by_script.get(system.get_script()) == system:
-		_systems_by_script.erase(system.get_script())
+	var script: Variant = system.get_script()
+	if _systems_by_script.get(script) == system:
+		_systems_by_script.erase(script)
+		for remaining in _systems:
+			if remaining.get_script() == script:
+				_systems_by_script[script] = remaining
+				break
 
 
 ## Get a registered system by type (O(1))

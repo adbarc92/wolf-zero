@@ -152,6 +152,31 @@ func _bench_ecs_queries() -> Dictionary:
 		ecs.destroy_entity(created[i])
 	digest += ecs.get_entities_with("position").size()
 
+	# Verify warmed pair + multi-component cache invalidation and exact membership
+	var pair_q: Array[String] = ["ai", "position"]
+	var tri_q: Array[String] = ["platformer", "velocity", "collision", "input_state"]
+	var before_pair: Array[int] = ecs.get_entities_with_all(pair_q)
+	var before_tri: Array[int] = ecs.get_entities_with_all(tri_q)
+	var target_enemy: int = created[2]
+	ecs.remove_component(target_enemy, "ai")
+	var after_pair: Array[int] = ecs.get_entities_with_all(pair_q)
+	if after_pair.has(target_enemy) or not before_pair.has(target_enemy):
+		push_error("CACHE INVALIDATION BUG on pair query after remove_component")
+		digest = -1
+	var bonus_p: int = ecs.create_entity()
+	ecs.add_component(bonus_p, "platformer", _components.platformer())
+	ecs.add_component(bonus_p, "velocity", _components.velocity())
+	ecs.add_component(bonus_p, "collision", _components.collision())
+	ecs.add_component(bonus_p, "input_state", _components.input_state())
+	var after_tri: Array[int] = ecs.get_entities_with_all(tri_q)
+	if not after_tri.has(bonus_p) or before_tri.has(bonus_p):
+		push_error("CACHE INVALIDATION BUG on multi query after add_component")
+		digest = -1
+	ecs.destroy_entity(bonus_p)
+	if ecs.get_entities_with_all(tri_q).has(bonus_p):
+		push_error("CACHE INVALIDATION BUG on multi query after destroy_entity")
+		digest = -1
+
 	ecs.free()
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	return {"ms": ms, "digest": digest}
