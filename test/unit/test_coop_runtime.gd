@@ -1,5 +1,5 @@
 extends GutTest
-## Regression tests for Codex review findings on Ad-Hoc Local Co-op.
+## Regression tests for Ad-Hoc Local Co-op downed targeting, invincibility, and revive deadlines.
 
 const ECSScript = preload("res://scripts/ecs/ecs.gd")
 
@@ -70,3 +70,37 @@ func test_clear_break_consumes_deathblow_handoff():
 	assert_true(coop.is_deathblow_handoff(1, 55), "P1 finishing P2's break is a handoff")
 	coop.clear_break(55)
 	assert_false(coop.is_deathblow_handoff(1, 55), "cleared break does not re-trigger handoff")
+
+
+func test_downed_partner_stays_invincible_and_chasing_enemy_drops_target():
+	var ecs = _make_ecs()
+	var health_sys := HealthSystem.new()
+	var ai_sys := AISystem.new()
+	ecs.register_system(health_sys)
+	ecs.register_system(ai_sys)
+
+	var p2 = ecs.create_entity()
+	ecs.add_component(p2, "position", Components.position(200, 0))
+	var ph = Components.health(100)
+	ph.current = 0
+	ph.invincible = true
+	ph.invincibility_timer = 0.2
+	ecs.add_component(p2, "health", ph)
+	ecs.add_component(p2, "downed", {"timer": 10.0})
+	ecs.add_component(p2, "tag_player", Components.tag_player())
+
+	health_sys.process(1.0)
+	assert_true(ph.invincible, "downed partner stays invincible past hit i-frame duration")
+
+	var e = ecs.create_entity()
+	ecs.add_component(e, "position", Components.position(240, 0))
+	ecs.add_component(e, "velocity", Components.velocity())
+	var ai_c = Components.ai("chase")
+	ai_c.state = "chase"
+	ai_c.target_entity = p2
+	ecs.add_component(e, "ai", ai_c)
+	ecs.add_component(e, "enemy", Components.enemy("ronin_drone"))
+
+	ai_sys.process(0.016)
+	assert_eq(ai_c.target_entity, -1, "chasing enemy drops target when P2 is downed")
+	assert_eq(ai_c.state, "idle", "enemy returns to idle so it can retarget standing P1")

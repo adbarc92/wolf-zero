@@ -45,6 +45,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 
 
+func _exit_tree() -> void:
+	clear_systems()
+	clear_all()
+
+
 func _physics_process(delta: float) -> void:
 	for system in _systems:
 		if system.enabled:
@@ -111,7 +116,11 @@ func entity_exists(entity_id: int) -> bool:
 
 ## Get the node associated with an entity (if any)
 func get_entity_node(entity_id: int) -> Node:
-	return _entity_nodes.get(entity_id)
+	var node: Variant = _entity_nodes.get(entity_id)
+	if node != null and not is_instance_valid(node):
+		_entity_nodes.erase(entity_id)
+		return null
+	return node
 
 
 ## Get the entity ID associated with a node (if any)
@@ -302,6 +311,7 @@ func register_system(system: ECSSystem) -> void:
 ## Unregister a system
 func unregister_system(system: ECSSystem) -> void:
 	system._on_unregistered()
+	system.ecs = null
 	_systems.erase(system)
 	var script: Variant = system.get_script()
 	if _systems_by_script.get(script) == system:
@@ -310,6 +320,16 @@ func unregister_system(system: ECSSystem) -> void:
 			if remaining.get_script() == script:
 				_systems_by_script[script] = remaining
 				break
+
+
+## Unregister every registered system (releases cached SpriteFrames / resources on exit)
+func clear_systems() -> void:
+	var copy: Array[ECSSystem] = _systems.duplicate()
+	_systems.clear()
+	_systems_by_script.clear()
+	for system in copy:
+		system._on_unregistered()
+		system.ecs = null
 
 
 ## Get a registered system by type (O(1))

@@ -33,6 +33,7 @@ var _hitstop_start_time: int = 0  # For real-time tracking
 
 var _shake_amount: float = 0.0
 var _shake_offset: Vector2 = Vector2.ZERO
+var _shake_tween: Tween = null
 var _camera: Camera2D = null
 
 # Effect container node (set by main scene)
@@ -41,6 +42,29 @@ var _effect_container: Node2D = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func _exit_tree() -> void:
+	reset()
+
+
+## Restore global time scale and cancel active camera/shake state cleanly.
+func reset() -> void:
+	_is_hitstop_active = false
+	_hitstop_timer = 0.0
+	_hitstop_start_time = 0
+	Engine.time_scale = 1.0
+	_shake_amount = 0.0
+	_shake_offset = Vector2.ZERO
+	if _shake_tween and is_instance_valid(_shake_tween):
+		_shake_tween.kill()
+	_shake_tween = null
+	if _camera and is_instance_valid(_camera):
+		_camera.offset = Vector2.ZERO
+
+
+func _is_headless_unbound() -> bool:
+	return not is_instance_valid(_effect_container) and not is_instance_valid(_camera)
 
 
 func _process(delta: float) -> void:
@@ -54,6 +78,8 @@ func _process(delta: float) -> void:
 
 ## Trigger a hitstop (brief freeze) for impact feel
 func hitstop(duration: float = -1.0) -> void:
+	if _is_headless_unbound():
+		return
 	if duration < 0:
 		duration = default_hitstop_duration
 
@@ -104,15 +130,22 @@ func set_camera(camera: Camera2D) -> void:
 
 ## Trigger screen shake
 func screen_shake(amount: float, duration: float = 0.2) -> void:
+	if _shake_tween and is_instance_valid(_shake_tween):
+		_shake_tween.kill()
+		_shake_tween = null
 	_shake_amount = amount
 	screen_shake_started.emit()
+	if _is_headless_unbound() or not is_inside_tree():
+		_shake_amount = 0.0
+		return
 
-	# Create a tween to decay the shake
-	var tween = create_tween()
-	tween.tween_property(self, "_shake_amount", 0.0, duration).set_ease(Tween.EASE_OUT)
+	_shake_tween = create_tween()
+	_shake_tween.tween_property(self, "_shake_amount", 0.0, duration).set_ease(Tween.EASE_OUT)
 
 
 func _process_screen_shake(_delta: float) -> void:
+	if _camera != null and not is_instance_valid(_camera):
+		_camera = null
 	if not _camera or _shake_amount <= 0:
 		if _camera:
 			_camera.offset = Vector2.ZERO
@@ -137,7 +170,7 @@ func set_effect_container(container: Node2D) -> void:
 
 ## Spawn a slash effect at position
 func spawn_slash(position: Vector2, direction: int, attack_type: String = "light") -> void:
-	if not _effect_container:
+	if not _effect_container or not is_instance_valid(_effect_container):
 		return
 
 	var slash = SlashEffect.new()
@@ -149,7 +182,7 @@ func spawn_slash(position: Vector2, direction: int, attack_type: String = "light
 
 ## Spawn hit sparks at position
 func spawn_hit_sparks(position: Vector2, count: int = 5, color: Color = Color.WHITE) -> void:
-	if not _effect_container:
+	if not _effect_container or not is_instance_valid(_effect_container):
 		return
 
 	var sparks = HitSparks.new()
@@ -161,7 +194,7 @@ func spawn_hit_sparks(position: Vector2, count: int = 5, color: Color = Color.WH
 
 ## Spawn a generic effect at position
 func spawn_effect(effect: Node2D, position: Vector2) -> void:
-	if not _effect_container:
+	if not _effect_container or not is_instance_valid(_effect_container):
 		return
 
 	effect.position = position

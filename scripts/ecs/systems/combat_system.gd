@@ -141,10 +141,14 @@ func _process_hitboxes() -> void:
 	var col_table: Dictionary = ecs.get_component_table("collision")
 	var health_table: Dictionary = ecs.get_component_table("health")
 	var boss_table: Dictionary = ecs.get_component_table("boss")
+	var dying_table: Dictionary = ecs.get_component_table("dying")
+	var downed_table: Dictionary = ecs.get_component_table("downed")
 	var player_tag_table: Dictionary = ecs.get_component_table("tag_player")
 	var echo_tag_table: Dictionary = ecs.get_component_table("tag_echo")
 
 	for attacker_id in ecs.get_entities_with("weapon"):
+		if dying_table.has(attacker_id) or downed_table.has(attacker_id):
+			continue
 		var weapon: Dictionary = weapon_table[attacker_id]
 		if not weapon.hitbox_active:
 			continue
@@ -153,16 +157,18 @@ func _process_hitboxes() -> void:
 		if not attacker_pos:
 			continue
 
-		var facing: int = resolve_facing(
+		var attacker_is_boss: bool = boss_table.has(attacker_id)
+		var facing: int = int(boss_table[attacker_id].facing) if attacker_is_boss else resolve_facing(
 			input_table.get(attacker_id),
 			vel_table.get(attacker_id),
 			enemy_table.get(attacker_id)
 		)
 		var is_player_team: bool = player_tag_table.has(attacker_id) or echo_tag_table.has(attacker_id)
-		var attacker_is_boss: bool = boss_table.has(attacker_id)
 		var target_tag := "tag_enemy" if is_player_team else "tag_player"
 
 		for target_id in ecs.get_entities_with(target_tag):
+			if dying_table.has(target_id) or downed_table.has(target_id):
+				continue
 			var target_pos = pos_table.get(target_id)
 			var target_health = health_table.get(target_id)
 			if not target_pos or not target_health or target_health.invincible or not col_table.has(target_id):
@@ -173,39 +179,8 @@ func _process_hitboxes() -> void:
 			var attack_width: float = 72.0 if (attacker_is_boss or boss_table.has(target_id)) else 40.0
 			if absf(dx) <= 60.0 and absf(target_pos.y - attacker_pos.y) <= attack_width:
 				_apply_damage(attacker_id, target_id, weapon)
-
-
-func _check_hit(attacker_id: int, target_id: int, facing: int) -> bool:
-	var attacker_pos = get_component(attacker_id, "position")
-	var target_pos = get_component(target_id, "position")
-	var target_collision = get_component(target_id, "collision")
-	var target_health = get_component(target_id, "health")
-
-	if not attacker_pos or not target_pos or not target_collision or not target_health:
-		return false
-
-	# Check invincibility
-	if target_health.invincible:
-		return false
-
-	# Simple hitbox check (scaled bosses stand taller, so allow wider vertical reach).
-	var attack_range = 60.0  # Base attack range
-	var attack_width = 72.0 if (has_component(target_id, "boss") or has_component(attacker_id, "boss")) else 40.0
-
-	var dx = target_pos.x - attacker_pos.x
-	var dy = target_pos.y - attacker_pos.y
-
-	# Check if target is in front of attacker
-	if facing > 0 and dx < 0:
-		return false
-	if facing < 0 and dx > 0:
-		return false
-
-	# Check distance
-	if abs(dx) > attack_range or abs(dy) > attack_width:
-		return false
-
-	return true
+				if not weapon.hitbox_active:
+					break
 
 
 ## Player-team attackers hit enemies; everything else hits the player. Only the
@@ -262,8 +237,9 @@ func _apply_damage(attacker_id: int, target_id: int, weapon: Dictionary) -> void
 		var mom_sys = ecs.get_system(MomentumSystem)
 		if mom and mom_sys:
 			mom_sys.add_momentum(target_id, mom.gain_parry)
-			# A parry tears composure off the attacker. Enough of them Break it.
-			mom_sys.spend_momentum(attacker_id, mom.parry_drain)
+			# A parry tears composure off the attacker. Skip if reflect already killed it.
+			if atk_health == null or atk_health.current > 0:
+				mom_sys.spend_momentum(attacker_id, mom.parry_drain)
 		parried.emit(target_id, attacker_id)
 		if VFXManager:
 			VFXManager.screen_shake(0.5, 0.15)
@@ -278,17 +254,8 @@ func _apply_damage(attacker_id: int, target_id: int, weapon: Dictionary) -> void
 		var block_sys = ecs.get_system(MomentumSystem)
 		if block_sys:
 			block_sys.spend_momentum(target_id, weapon.damage * target_block.block_cost_mult)
-		var th = get_component(target_id, "health")
-		if th and not th.invincible:
-			var dmg_blocked := block_damage(weapon.damage, target_block.block_damage_mult)
-			th.current -= dmg_blocked
-			th.hurt_timer = 0.12
-			th.invincible = true
-			th.invincibility_timer = th.invincibility_duration
-			entity_damaged.emit(target_id, dmg_blocked, th.current)
-			if th.current <= 0:
-				entity_died.emit(target_id)
-		blocked.emit(target_id, attacker_id)
+		var dmg_blocked := block_damage(weapon.damage, target_block.block_damage_mult)
+		apply_block_damage(target_id, dmg_blocked, attacker_id)
 		weapon.hitbox_active = false
 		return
 
@@ -377,11 +344,36 @@ func _apply_deathblow(attacker_id: int, target_id: int, weapon: Dictionary) -> v
 		VFXManager.screen_shake(0.9, 0.25)
 
 	if health.current <= 0:
+		health.invincible = true
+		health.invincibility_timer = health.invincibility_duration
+		entity_died.emit(target_id)
+	elif boss:
+		boss.staggered = false
+		boss.stagger_timer = 0.0
+
+
+## Apply blocked chip damage with consistent 0.12s flinch and guaranteed signal pairing.
+func apply_block_damage(target_id: int, damage: int, attacker_id: int = -1) -> void:
+	if has_component(target_id, "dying") or has_component(target_id, "downed"):
+		return
+	var th = get_component(target_id, "health")
+	if not th or th.invincible:
+		return
+
+	blocked.emit(target_id, attacker_id)
+	th.current -= damage
+	th.hurt_timer = 0.12
+	th.invincible = true
+	th.invincibility_timer = th.invincibility_duration
+	entity_damaged.emit(target_id, damage, th.current)
+	if th.current <= 0:
 		entity_died.emit(target_id)
 
 
 ## Apply damage to an entity from external source
 func apply_damage_to(target_id: int, damage: int, _source_id: int = -1) -> void:
+	if has_component(target_id, "dying") or has_component(target_id, "downed"):
+		return
 	var health = get_component(target_id, "health")
 	if not health or health.invincible:
 		return

@@ -25,13 +25,24 @@ func process(delta: float) -> void:
 func _process_invincibility(entity_id: int, health: Dictionary, delta: float) -> void:
 	if not health.invincible:
 		return
+	if has_component(entity_id, "downed"):
+		return
 
-	health.invincibility_timer -= delta
+	if health.invincibility_timer > 0.0:
+		health.invincibility_timer = maxf(0.0, health.invincibility_timer - delta)
+		if health.invincibility_timer > 0.0:
+			return
 
-	if health.invincibility_timer <= 0:
-		health.invincible = false
-		health.invincibility_timer = 0
-		invincibility_ended.emit(entity_id)
+	var dodge = get_component(entity_id, "dodge")
+	if dodge and dodge.is_dodging \
+			and dodge.dodge_timer >= dodge.i_frame_start \
+			and dodge.dodge_timer <= dodge.i_frame_end:
+		health.invincible = true
+		return
+
+	health.invincible = false
+	health.invincibility_timer = 0.0
+	invincibility_ended.emit(entity_id)
 
 
 ## Heal an entity

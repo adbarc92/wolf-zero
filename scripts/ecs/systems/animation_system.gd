@@ -22,43 +22,57 @@ func _get_required_components() -> Array[String]:
 	return ["sprite", "position"]
 
 
+func _on_unregistered() -> void:
+	frame_sets.clear()
+	_transient.clear()
+	_last_facing.clear()
+	_last_crouch.clear()
+
+
 ## Pure derivation: highest-priority state wins.
 ## Order: dodge -> dash -> attack -> airborne -> crouch -> run -> idle.
+# gdlint: ignore=function-arguments-number
 static func derive_clip(vel: Dictionary, collision: Dictionary, weapon: Dictionary,
 		dodge: Dictionary, platformer: Dictionary, crouching: bool = false,
 		hurt: bool = false, on_wall: bool = false, climbing: bool = false,
 		dead: bool = false, sliding: bool = false) -> String:
+	var clip := ""
 	if dead:
-		return "death"
-	if dodge and dodge.get("is_dodging", false):
-		return "roll"
-	if platformer and platformer.get("is_dashing", false):
-		return "dash"
-	if sliding:
-		return "slide"
-	if hurt:
-		return "hit"
-	if weapon and weapon.get("is_attacking", false):
+		clip = "death"
+	elif dodge and dodge.get("is_dodging", false):
+		clip = "roll"
+	elif platformer and platformer.get("is_dashing", false):
+		clip = "dash"
+	elif sliding:
+		clip = "slide"
+	elif hurt:
+		clip = "hit"
+	elif weapon and weapon.get("is_attacking", false):
 		var atype: String = weapon.get("attack_type", "none")
 		if atype == "light":
 			if crouching:
-				return "crouch_attack"
-			if abs(vel.get("x", 0.0)) < 1.0:
-				return "light_%d_nomove" % max(1, weapon.get("combo_current", 1))
-			return "light_%d" % max(1, weapon.get("combo_current", 1))
-		if atype.begins_with("heavy"):
-			return atype
-	if on_wall:
-		return "wall_climb" if climbing else "wall_slide"
-	if collision and not collision.get("on_ground", true):
-		if abs(vel.get("y", 0.0)) < 80.0:
-			return "jump_fall_inbetween"
-		return "fall" if vel.get("y", 0.0) > 0.0 else "jump"
-	if crouching:
-		return "crouch_walk" if abs(vel.get("x", 0.0)) > 1.0 else "crouch"
-	if abs(vel.get("x", 0.0)) > 1.0:
-		return "run"
-	return "idle"
+				clip = "crouch_attack"
+			elif abs(vel.get("x", 0.0)) < 1.0:
+				clip = "light_%d_nomove" % max(1, weapon.get("combo_current", 1))
+			else:
+				clip = "light_%d" % max(1, weapon.get("combo_current", 1))
+		elif atype.begins_with("heavy"):
+			clip = atype
+	if clip == "":
+		if on_wall:
+			clip = "wall_climb" if climbing else "wall_slide"
+		elif collision and not collision.get("on_ground", true):
+			if abs(vel.get("y", 0.0)) < 80.0:
+				clip = "jump_fall_inbetween"
+			else:
+				clip = "fall" if vel.get("y", 0.0) > 0.0 else "jump"
+		elif crouching:
+			clip = "crouch_walk" if abs(vel.get("x", 0.0)) > 1.0 else "crouch"
+		elif abs(vel.get("x", 0.0)) > 1.0:
+			clip = "run"
+		else:
+			clip = "idle"
+	return clip
 
 
 func process(delta: float) -> void:

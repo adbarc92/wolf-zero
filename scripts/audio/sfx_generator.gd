@@ -19,18 +19,20 @@ static func from_samples(samples: Array, rate: int = RATE) -> AudioStreamWAV:
 	return s
 
 static func make(name: String) -> AudioStreamWAV:
+	var samples: Array
 	match name:
-		"slash":     return from_samples(_noise_sweep(0.12, 1.0, 0.2, 0.7))
-		"hit":       return from_samples(_noise_burst(0.10, 0.9))
-		"hit_light": return from_samples(_noise_burst(0.06, 0.5))
-		"jump":      return from_samples(_blip(0.10, 320.0, 620.0, 0.5))
-		"dash":      return from_samples(_noise_sweep(0.18, 0.6, 0.9, 0.3))
-		"dodge":     return from_samples(_blip(0.12, 500.0, 300.0, 0.4))
-		"parry":     return from_samples(_chime(0.30, 1200.0, 0.6))
-		"block":     return from_samples(_mix(_noise_burst(0.08, 0.4), _blip(0.10, 180.0, 120.0, 0.4)))
-		"echo":      return from_samples(_chime(0.40, 700.0, 0.45))
-		"death":     return from_samples(_blip(0.45, 300.0, 80.0, 0.6))
-		_:           return from_samples(_noise_burst(0.05, 0.4))
+		"slash":     samples = _noise_sweep(0.12, 1.0, 0.2, 0.7)
+		"hit":       samples = _noise_burst(0.10, 0.9)
+		"hit_light": samples = _noise_burst(0.06, 0.5)
+		"jump":      samples = _blip(0.10, 320.0, 620.0, 0.5)
+		"dash":      samples = _noise_sweep(0.18, 0.6, 0.9, 0.3)
+		"dodge":     samples = _blip(0.12, 500.0, 300.0, 0.4)
+		"parry":     samples = _chime(0.30, 1200.0, 0.6)
+		"block":     samples = _mix(_noise_burst(0.08, 0.4), _blip(0.10, 180.0, 120.0, 0.4))
+		"echo":      samples = _chime(0.40, 700.0, 0.45)
+		"death":     samples = _blip(0.45, 300.0, 80.0, 0.6)
+		_:           samples = _noise_burst(0.05, 0.4)
+	return from_samples(samples)
 
 static func _mix(a: Array, b: Array) -> Array:
 	var n: int = max(a.size(), b.size())

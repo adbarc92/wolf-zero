@@ -35,9 +35,19 @@ const BTN := 120
 func _ready() -> void:
 	layer = 150
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() == "headless":
+		visible = false
+		return
 	for spec in layout():
 		_make_button(spec)
 	_apply_visibility()
+
+
+func _exit_tree() -> void:
+	for child in get_children():
+		if child is TouchScreenButton:
+			child.texture_normal = null
+			child.shape = null
 
 func _make_button(spec: Dictionary) -> void:
 	var b := TouchScreenButton.new()

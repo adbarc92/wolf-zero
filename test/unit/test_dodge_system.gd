@@ -211,8 +211,6 @@ func test_system_requires_dodge_and_input_state():
 	assert_eq(dodge_system._get_required_components(), ["dodge", "input_state"],
 		"an entity needs both to be processed")
 
-# NOTE: a health component is *not* in the required list and _process_dodge()
-# guards with `if health:`, implying it is optional — but the parameter is typed
-# `Dictionary`, so a dodging entity without health throws every frame. No live
-# archetype hits this (only the player gets a dodge component, and it has
-# health), so it is left as-is rather than fixed under a test-only change.
+# NOTE: a health component is intentionally optional — _process_dodge() accepts
+# untyped `health` and skips i-frame toggling when null (covered by
+# test_dodge_system_handles_entity_without_health_component).

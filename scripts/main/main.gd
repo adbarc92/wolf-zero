@@ -24,6 +24,7 @@ var _coop_clock: float = 0.0
 var _last_attacker_slot: Dictionary = {}  # target_entity_id -> player slot (1 or 2)
 var _p2_view: CoopViewport = CoopViewport.new()
 var _syncing_shared_charges: bool = false
+var _blocked_gauntlet_hit: bool = false
 
 
 const _ARCHETYPES := {
@@ -95,6 +96,12 @@ func _ready() -> void:
 	GameState.current_state = GameState.State.MENU
 
 
+func _exit_tree() -> void:
+	VFXManager.reset()
+	ECS.clear_systems()
+	ECS.clear_all()
+
+
 func _initialize_ecs() -> void:
 	ECS.register_system(InputSystem.new())
 	# Momentum runs second, straight after input: a Broken combatant has to have
@@ -124,30 +131,25 @@ func _initialize_ecs() -> void:
 
 
 func _setup_vfx_manager() -> void:
-	# Set camera for screen shake
 	VFXManager.set_camera(camera)
-
-	# Set effect container for spawning VFX
 	VFXManager.set_effect_container(entities_node)
 
 
 func _connect_signals() -> void:
-	# Connect combat system signals to game events
 	var combat_system: CombatSystem = ECS.get_system(CombatSystem)
 	if combat_system:
 		combat_system.entity_damaged.connect(_on_entity_damaged)
 		combat_system.entity_died.connect(_on_entity_died)
 		combat_system.parried.connect(_on_parried)
+		combat_system.blocked.connect(_on_blocked)
 		combat_system.attack_hit.connect(_on_combat_attack_hit)
+		combat_system.combo_increased.connect(_on_combo_increased)
 		combat_system.deathblow.connect(_on_deathblow)
-		# SFX
 		combat_system.attack_started.connect(_on_sfx_attack_started)
 		combat_system.attack_hit.connect(_on_sfx_attack_hit)
 		combat_system.parried.connect(_on_sfx_parried)
-		combat_system.blocked.connect(_on_sfx_blocked)
 		combat_system.entity_died.connect(_on_sfx_entity_died)
 
-	# Connect momentum system signals
 	var momentum_system: MomentumSystem = ECS.get_system(MomentumSystem)
 	if momentum_system:
 		momentum_system.momentum_changed.connect(_on_momentum_changed)
@@ -156,14 +158,15 @@ func _connect_signals() -> void:
 		momentum_system.entity_broken.connect(_on_entity_broken)
 		momentum_system.entity_recovered.connect(_on_entity_recovered)
 
-	# Connect echo system signals
 	var echo_system: EchoSystem = ECS.get_system(EchoSystem)
 	if echo_system:
 		echo_system.echo_activated.connect(_on_echo_activated)
 		echo_system.echo_ended.connect(_on_echo_ended)
 		echo_system.echo_activated.connect(_on_sfx_echo)
 
-	# Connect SFX for jump / dodge / projectile systems
+	var boss_system = ECS.get_system(BossSystem)
+	if boss_system:
+		boss_system.boss_phase_changed.connect(_on_boss_phase_changed)
 	var jump_system = ECS.get_system(JumpSystem)
 	if jump_system:
 		jump_system.jumped.connect(_on_sfx_jumped)
@@ -173,6 +176,7 @@ func _connect_signals() -> void:
 	var projectile_system = ECS.get_system(ProjectileSystem)
 	if projectile_system:
 		projectile_system.projectile_hit.connect(_on_sfx_projectile_hit)
+		projectile_system.projectile_parried.connect(_on_projectile_parried)
 
 
 func _start_level() -> void:
@@ -185,6 +189,7 @@ func _start_level() -> void:
 	_arena_enemies.clear()
 	_current_arena = -1
 	_won = false
+	_blocked_gauntlet_hit = false
 	_level = Levels.create(GameState.current_level_id)
 	_player_spawn = _level.spawn
 	_player_entity_id = _spawn_player(_player_spawn)
@@ -204,34 +209,35 @@ func _start_gauntlet() -> void:
 	_gauntlet_enemies.clear()
 	_current_arena = -1
 	_won = false
-	_level = Level.new()
-	_level.display_name = "Boss Gauntlet"
-	_level.spawn = Vector2(320, 540)
-	_level.floor_y = 600.0
-	_level.extent_x = 1280.0
-	_level.goal_x = 1280.0
+	_blocked_gauntlet_hit = false
+	_level = GauntletArena.build_level()
 	_player_spawn = _level.spawn
 	_player_entity_id = _spawn_player(_player_spawn)
 	GameState.player_entity_id = _player_entity_id
-	_add_platform(Vector2(640, 620), Vector2(1600, 40))
-	camera.limit_left = 0
-	camera.limit_right = 1280
-	camera.limit_top = -400
-	camera.limit_bottom = 720
+	for geom in GauntletArena.geometry_specs():
+		_add_platform(geom[0], geom[1])
+	GauntletArena.configure_camera(camera)
 	_gauntlet.start()
 	_spawn_gauntlet_bout()
 
 
 func _spawn_gauntlet_bout() -> void:
+	GauntletArena.clear_projectiles(ECS)
 	_gauntlet_enemies.clear()
 	var bout := _gauntlet.current_bout_data()
 	if bout.is_empty():
 		return
+	var ppos = ECS.get_component(_player_entity_id, "position")
+	var player_x: float = ppos.x if ppos else _player_spawn.x
+	var used_xs: Array = []
 	for spec in bout.enemies:
+		var sx := GauntletArena.safe_spawn_x(spec[1].x, player_x, used_xs)
+		used_xs.append(sx)
+		var spawn_pos := Vector2(sx, spec[1].y)
 		if BossRegistry.is_boss(spec[0]):
-			_gauntlet_enemies.append(_spawn_boss(spec[1], spec[0]))
+			_gauntlet_enemies.append(_spawn_boss(spawn_pos, spec[0]))
 		else:
-			_gauntlet_enemies.append(_spawn_enemy(spec[1], spec[0]))
+			_gauntlet_enemies.append(_spawn_enemy(spawn_pos, spec[0]))
 	GameEvents.ui_show_message.emit(bout.name, 2.5)
 
 
@@ -243,12 +249,9 @@ func _on_gauntlet_bout_cleared() -> void:
 	var next_state := _gauntlet.advance_bout(hp, charges)
 	if next_state.completed:
 		_won = true
-		var summary := _gauntlet.summary()
-		GameState.record_gauntlet_run(summary)
+		GameState.record_gauntlet_run(_gauntlet.summary())
 		GameState.save_game()
-		GameEvents.ui_show_message.emit(
-			"GAUNTLET CLEAR  RANK %s  %d" % [summary.rank, summary.score], 4.0
-		)
+		GameEvents.ui_show_message.emit(_gauntlet.format_clear_banner(), 4.0)
 		GameState.win_run()
 		get_tree().paused = true
 	else:
@@ -374,27 +377,18 @@ func _build_level() -> void:
 
 
 func _spawn_player(position: Vector2, is_local: bool = true, control_source: String = "p1") -> int:
-	# Create player node (for rendering)
 	var player_node = CharacterBody2D.new()
 	player_node.name = "Player" if control_source == "p1" else "Player2"
 	player_node.position = position
 	player_node.add_to_group("player")
 	entities_node.add_child(player_node)
-
-	# Add collision shape
 	var collision = CollisionShape2D.new()
 	var shape = RectangleShape2D.new()
 	shape.size = Vector2(32, 64)
 	collision.shape = shape
-	collision.position = Vector2(0, 0)
 	player_node.add_child(collision)
 
-	# Visual is created by AnimationSystem (AnimatedSprite2D named "Anim").
-
-	# Create entity with ECS
 	var entity_id = ECS.create_entity_with_node(player_node)
-
-	# Add components
 	ECS.add_component(entity_id, "position", Components.position(position.x, position.y))
 	ECS.add_component(entity_id, "velocity", Components.velocity())
 	ECS.add_component(entity_id, "collision", Components.collision(32, 64))
@@ -412,34 +406,20 @@ func _spawn_player(position: Vector2, is_local: bool = true, control_source: Str
 	ECS.add_component(entity_id, "echo_data", Components.echo_data())
 	ECS.add_component(entity_id, "tag_player", Components.tag_player())
 
-	# Apply unlocked abilities from save
 	var platformer = ECS.get_component(entity_id, "platformer")
-	platformer.has_dash = GameState.player_data.has_dash
 	platformer.has_grapple = GameState.player_data.has_grapple
 	platformer.has_air_dash = GameState.player_data.has_air_dash
 	platformer.has_dash = true  # Slice grants dash (P0)
-
-	# Mega Man X-style responsiveness, applied to the player only: the shared
-	# component defaults stay slower so enemies still ramp up and coast, which is
-	# what makes them readable. Ground movement here reaches speed and stops in
-	# about a frame, and dash re-arms almost immediately so it can be chained.
 	var vel = ECS.get_component(entity_id, "velocity")
 	vel.acceleration = 8000.0
 	vel.friction = 6000.0
 	platformer.dash_cooldown_time = 0.05
-
-	# Apply echo upgrades. Echo's cost is a Charge, so there is no cooldown to set.
-	var echo_data = ECS.get_component(entity_id, "echo_data")
-	echo_data.max_record_time = GameState.player_data.echo_record_time
+	ECS.get_component(entity_id, "echo_data").max_record_time = GameState.player_data.echo_record_time
 
 	if control_source == "p1":
 		GameEvents.player_spawned.emit(entity_id)
-		print("Player spawned with entity ID: ", entity_id)
-
-		# Emit initial HUD values
 		var health = ECS.get_component(entity_id, "health")
 		GameEvents.ui_update_health.emit(health.current, health.max)
-
 		var momentum = ECS.get_component(entity_id, "momentum")
 		GameEvents.ui_update_momentum.emit(momentum.current, momentum.max)
 		GameEvents.charges_changed.emit(momentum.charges, momentum.charges_max)
@@ -448,32 +428,23 @@ func _spawn_player(position: Vector2, is_local: bool = true, control_source: Str
 
 
 func _spawn_enemy(position: Vector2, enemy_type: String) -> int:
-	# Create enemy node
 	var enemy_node = CharacterBody2D.new()
 	enemy_node.name = "Enemy_" + str(ECS._next_entity_id)
 	enemy_node.position = position
 	entities_node.add_child(enemy_node)
-
-	# Add collision shape
 	var collision = CollisionShape2D.new()
 	var shape = RectangleShape2D.new()
 	shape.size = Vector2(32, 64)
 	collision.shape = shape
 	enemy_node.add_child(collision)
 
-	# Visual is created by AnimationSystem (AnimatedSprite2D named "Anim").
-
-	# Create entity
 	var entity_id = ECS.create_entity_with_node(enemy_node)
-
-	# Add components
 	ECS.add_component(entity_id, "position", Components.position(position.x, position.y))
 	ECS.add_component(entity_id, "velocity", Components.velocity())
 	ECS.add_component(entity_id, "collision", Components.collision(32, 64))
 	ECS.add_component(entity_id, "sprite", Components.sprite())
 	ECS.get_component(entity_id, "sprite").frame_set = "enemy"
 
-	# Apply archetype-driven setup
 	var arch := archetype(enemy_type)
 	var base_health = int(arch.health)
 	if GameState.is_solo:
@@ -486,26 +457,17 @@ func _spawn_enemy(position: Vector2, enemy_type: String) -> int:
 	ECS.add_component(entity_id, "enemy", Components.enemy(enemy_type))
 	ECS.add_component(entity_id, "tag_enemy", Components.tag_enemy())
 
-	# Apply archetype values
 	var avel = ECS.get_component(entity_id, "velocity"); avel.max_speed = arch.speed
 	var aenemy = ECS.get_component(entity_id, "enemy")
 	aenemy.is_ranged = arch.is_ranged
 	aenemy.has_armor = arch.armor_hits > 0
 	aenemy.armor_hits = arch.armor_hits
-	ECS.get_component(entity_id, "enemy").behavior = arch.get("behavior", "melee")
-	var aai = ECS.get_component(entity_id, "ai")
-	aai.detection_range = arch.detection
-	aai.attack_range = arch.attack_range
-	ECS.get_component(entity_id, "sprite").modulate = arch.tint
-
-	# Set up patrol points
+	aenemy.behavior = arch.get("behavior", "melee")
 	var ai = ECS.get_component(entity_id, "ai")
-	ai.patrol_points = [
-		Vector2(position.x - 100, position.y),
-		Vector2(position.x + 100, position.y),
-	]
-
-	print("Enemy spawned: ", enemy_type, " with entity ID: ", entity_id)
+	ai.detection_range = arch.detection
+	ai.attack_range = arch.attack_range
+	ai.patrol_points = [Vector2(position.x - 100, position.y), Vector2(position.x + 100, position.y)]
+	ECS.get_component(entity_id, "sprite").modulate = arch.tint
 	return entity_id
 
 
@@ -646,6 +608,7 @@ func _process(delta: float) -> void:
 		_coop_clock += delta
 		if _gauntlet.active:
 			_gauntlet.tick(delta)
+			GauntletArena.clamp_entities(ECS, _gauntlet_enemies)
 
 		# Update camera to follow local player independently (ADR 0002)
 		var player_pos = ECS.get_component(_player_entity_id, "position")
@@ -702,8 +665,9 @@ func _on_entity_damaged(entity_id: int, damage: int, current_hp: int) -> void:
 	var max_hp = health.max if health else 100
 
 	if entity_id == _player_entity_id:
-		if _gauntlet.active:
+		if _gauntlet.active and not _blocked_gauntlet_hit:
 			_gauntlet.record_hit_taken()
+		_blocked_gauntlet_hit = false
 		GameEvents.player_damaged.emit(damage, current_hp)
 		GameEvents.ui_update_health.emit(current_hp, max_hp)
 	elif entity_id == _partner_entity_id:
@@ -760,6 +724,7 @@ func _tick_partner_revive(delta: float, p1_pos: Vector2, p2_pos: Vector2) -> voi
 		if ph:
 			ph.current = maxi(1, int(ph.max / 2))
 			ph.invincible = false
+			ph.invincibility_timer = 0.0
 			GameEvents.coop_partner_updated.emit(ph.current, ph.max, false)
 		GameEvents.ui_show_message.emit("Partner Revived!", 1.8)
 	elif outcome == "bled_out":
@@ -783,6 +748,7 @@ func _on_entity_died(entity_id: int) -> void:
 			var max_hp: int = ph.max if ph else 100
 			if ph:
 				ph.invincible = true
+				ph.invincibility_timer = CoopSession.DOWNED_DURATION
 			GameEvents.coop_partner_updated.emit(0, max_hp, true)
 			GameEvents.ui_show_message.emit("Partner Downed! Hold Crouch/Parry nearby to revive", 2.5)
 		return
@@ -822,13 +788,15 @@ func _finish_player_death(eid: int) -> void:
 	if run_over:
 		if _gauntlet.active:
 			_gauntlet.fail_run()
-		# Defeated: freeze the field under the DEFEAT overlay.
+			GameEvents.ui_show_message.emit(_gauntlet.format_defeat_banner(), 4.0)
 		get_tree().paused = true
 		return
-	# Otherwise respawn at checkpoint (existing logic):
 	var health = ECS.get_component(eid, "health")
 	var pos = ECS.get_component(eid, "position")
 	_respawn_player_state(health, pos, _player_spawn)
+	if _gauntlet.active and eid == _player_entity_id:
+		health.invincible = true
+		health.invincibility_timer = GauntletArena.RESPAWN_INVULN_SEC
 	var node = ECS.get_entity_node(eid)
 	if node:
 		node.position = _player_spawn
@@ -838,7 +806,6 @@ func _finish_player_death(eid: int) -> void:
 		GameEvents.coop_partner_updated.emit(health.current, health.max, false)
 	else:
 		GameEvents.ui_update_health.emit(health.current, health.max)
-	print("Player respawned")
 	if not _gauntlet.active and _current_arena >= 0 and eid == _player_entity_id:
 		_restore_arena(_current_arena)
 
@@ -942,18 +909,41 @@ func _player_slot(entity_id: int) -> int:
 	return 0
 
 
-func _on_parried(defender_id: int, attacker_id: int) -> void:
+func _record_player_parry(defender_id: int) -> void:
 	if defender_id == _player_entity_id and _gauntlet.active:
 		_gauntlet.record_parry()
 	var slot := _player_slot(defender_id)
 	if slot > 0:
-		_last_attacker_slot[attacker_id] = slot
 		var pos = ECS.get_component(defender_id, "position")
 		if pos and _coop.register_parry(slot, Vector2(pos.x, pos.y), _coop_clock):
 			_coop.bank_charge()
 			_sync_shared_charges_to_players()
 			GameEvents.ui_show_message.emit("LINKED DEFLECT!", 1.5)
-	print("Parry!")
+
+
+func _on_parried(defender_id: int, attacker_id: int) -> void:
+	var slot := _player_slot(defender_id)
+	if slot > 0:
+		_last_attacker_slot[attacker_id] = slot
+	_record_player_parry(defender_id)
+
+
+func _on_projectile_parried(defender_id: int, _projectile_id: int) -> void:
+	if _audio: _audio.play("parry")
+	if VFXManager: VFXManager.screen_shake(0.45, 0.14)
+	_record_player_parry(defender_id)
+
+
+func _on_blocked(defender_id: int, _attacker_id: int) -> void:
+	if defender_id == _player_entity_id and _gauntlet.active:
+		_blocked_gauntlet_hit = true
+	if _audio: _audio.play("block")
+
+
+func _on_boss_phase_changed(entity_id: int, phase: int) -> void:
+	var b = ECS.get_component(entity_id, "boss")
+	var boss_name: String = b.name if b else "Boss"
+	GameEvents.ui_show_message.emit("%s - PHASE %d" % [boss_name, phase], 1.8)
 
 
 func _on_combat_attack_hit(attacker_id: int, target_id: int, _damage: int) -> void:
@@ -966,6 +956,10 @@ func _on_combat_attack_hit(attacker_id: int, target_id: int, _damage: int) -> vo
 				msys.add_momentum(attacker_id, 10.0)
 
 
+func _on_combo_increased(entity_id: int, combo_count: int) -> void:
+	GameEvents.combo_hit.emit(entity_id, combo_count)
+
+
 func _on_deathblow(attacker_id: int, target_id: int) -> void:
 	var slot := _player_slot(attacker_id)
 	if slot > 0 and _coop.is_deathblow_handoff(slot, target_id):
@@ -976,18 +970,12 @@ func _on_deathblow(attacker_id: int, target_id: int) -> void:
 	_coop.clear_break(target_id)
 
 
-# =============================================================================
-# SFX HANDLERS
-# =============================================================================
-
 func _on_sfx_attack_started(_eid: int, _atype: String) -> void:
 	if _audio: _audio.play("slash")
 func _on_sfx_attack_hit(_aid: int, _tid: int, _dmg: int) -> void:
 	if _audio: _audio.play("hit")
 func _on_sfx_parried(_d: int, _a: int) -> void:
 	if _audio: _audio.play("parry")
-func _on_sfx_blocked(_d: int, _a: int) -> void:
-	if _audio: _audio.play("block")
 func _on_sfx_entity_died(_eid: int) -> void:
 	if _audio: _audio.play("death")
 func _on_sfx_jumped(_eid: int) -> void:

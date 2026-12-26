@@ -54,10 +54,10 @@ func _process_dodge(entity_id: int, dodge: Dictionary, health, delta: float) -> 
 			if health.invincibility_timer <= 0:
 				health.invincible = false
 
-	# End dodge
+	# End dodge (preserve longer post-damage invincibility if still active)
 	if dodge.dodge_timer >= dodge.dodge_duration:
 		dodge.is_dodging = false
 		dodge.dodge_timer = 0.0
-		if health:
+		if health and health.invincibility_timer <= 0.0:
 			health.invincible = false
 		dodge_ended.emit(entity_id)

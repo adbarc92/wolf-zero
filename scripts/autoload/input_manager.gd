@@ -63,8 +63,18 @@ func _ready() -> void:
 	control_scheme = GameState.settings.control_scheme
 
 
+func _exit_tree() -> void:
+	var vp := get_viewport()
+	if vp and vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.disconnect(_on_viewport_size_changed)
+
+
 func _on_viewport_size_changed() -> void:
-	_screen_size = get_viewport().get_visible_rect().size
+	if not is_inside_tree():
+		return
+	var vp := get_viewport()
+	if vp:
+		_screen_size = vp.get_visible_rect().size
 
 
 func _input(event: InputEvent) -> void:
