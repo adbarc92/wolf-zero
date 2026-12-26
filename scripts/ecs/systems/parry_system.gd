@@ -22,19 +22,22 @@ func process(delta: float) -> void:
 		if parry.cooldown > 0.0:
 			parry.cooldown = max(0.0, parry.cooldown - delta)
 
+		var mom = get_component(entity_id, "momentum")
+		var was_broken: bool = mom != null and mom.broken
 		if parry.is_parrying:
 			parry.parry_timer -= delta
 			if parry.parry_timer <= 0.0:
 				parry.is_parrying = false
 				_close_window(entity_id, parry)
-		elif input.parry_pressed and parry.cooldown <= 0.0:
+		elif input.parry_pressed and parry.cooldown <= 0.0 and not was_broken:
 			parry.is_parrying = true
 			parry.parry_timer = parry.parry_window
 			parry.cooldown = parry.cooldown_duration
 			parry.connected = false
 			parry_opened.emit(entity_id)
 
-		parry.is_blocking = input.parry_held and not parry.is_parrying
+		var broken: bool = mom != null and mom.broken
+		parry.is_blocking = input.parry_held and not parry.is_parrying and not broken
 
 
 ## A window that ran its full length without absorbing a hit was a whiff, and

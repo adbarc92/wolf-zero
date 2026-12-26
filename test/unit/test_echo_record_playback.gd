@@ -22,12 +22,12 @@ func _make_player(ecs) -> int:
 	return e
 
 
-func _free_echo_nodes(ecs) -> void:
-	# The echo render node is parentless in a headless test; free it by hand.
+func _autofree_echo_nodes(ecs) -> void:
+	# The echo render node is parentless in a headless test; register with autofree immediately.
 	for echo_id in ecs.get_entities_with("tag_echo"):
 		var n = ecs.get_entity_node(echo_id)
 		if n:
-			n.free()
+			autofree(n)
 
 
 func test_recording_appends_a_frame_per_process():
@@ -85,12 +85,11 @@ func test_activation_spends_a_charge():
 
 	watch_signals(sys)
 	sys.process(0.0)
+	_autofree_echo_nodes(ecs)
 
 	assert_eq(ecs.get_entities_with("echo_instance").size(), 1, "the Charge buys an Echo")
 	assert_signal_emitted(sys, "echo_activated", "activation emits echo_activated")
 	assert_eq(momentum.charges, 0, "and is gone from the pool")
-
-	_free_echo_nodes(ecs)
 
 
 func test_activation_is_refused_with_no_charges():
@@ -126,12 +125,11 @@ func test_activation_has_no_cooldown_left_to_wait_out():
 
 	sys.process(0.0)
 	sys.process(0.0)
+	_autofree_echo_nodes(ecs)
 
 	assert_eq(ecs.get_entities_with("echo_instance").size(), 2,
 		"two Charges buy two Echoes back to back, with no cooldown between them")
 	assert_false(ecs.get_component(e, "echo_data").has("cooldown"), "the cooldown field is gone")
-
-	_free_echo_nodes(ecs)
 
 
 func test_playback_reproduces_recorded_positions_then_self_destructs():

@@ -45,7 +45,7 @@ const _PATTERN_SPECS := {
 	"lunge": {"telegraph": 0.6, "active": 0.3, "recover": 0.8, "damage": 26, "lunge": true},
 	"combo": {"telegraph": 0.55, "active": 0.5, "recover": 0.6, "damage": 18, "lunge": false},
 	"perilous": {
-		"telegraph": 0.7, "active": 0.3, "recover": 0.9, "damage": 30, "lunge": true, "unblockable": true,
+		"telegraph": 0.7, "active": 0.18, "recover": 0.9, "damage": 30, "lunge": true, "unblockable": true,
 	},
 	"fan_barrage": {
 		"telegraph": 0.55, "active": 0.35, "recover": 0.75, "damage": 16, "lunge": false, "projectiles": 3,
@@ -55,7 +55,7 @@ const _PATTERN_SPECS := {
 		"telegraph": 0.65, "active": 0.3, "recover": 0.85, "damage": 28, "lunge": false, "projectiles": 1,
 	},
 	"sky_cleave": {
-		"telegraph": 0.75, "active": 0.32, "recover": 0.9, "damage": 34, "lunge": true, "unblockable": true,
+		"telegraph": 0.75, "active": 0.20, "recover": 0.9, "damage": 34, "lunge": true, "unblockable": true,
 	},
 	"barrage": {
 		"telegraph": 0.6, "active": 0.4, "recover": 0.8, "damage": 24, "lunge": false, "projectiles": 2,
@@ -147,7 +147,7 @@ func process(delta: float) -> void:
 				boss.phase = ph
 				boss_phase_changed.emit(entity_id, ph)
 
-		if ppos:
+		if ppos and boss.state != "attack":
 			boss.facing = -1 if ppos.x < pos.x else 1
 		var en = get_component(entity_id, "enemy")
 		if en:
@@ -193,17 +193,18 @@ func process(delta: float) -> void:
 					vel.x = boss.facing * 60.0
 				if boss.state_timer <= 0.0:
 					var spec := pattern_spec(boss.pattern)
+					var proj_count: int = int(spec.get("projectiles", 0))
 					boss.state = "attack"
 					boss.state_timer = spec.active
 					if weapon:
 						weapon.damage = int(spec.damage)
 						weapon.is_attacking = true
-						weapon.hitbox_active = true
+						weapon.hitbox_active = proj_count <= 0
 						weapon.attack_type = "enemy"
 						weapon.unblockable = spec.get("unblockable", false)
-					if spec.get("lunge", false) and vel:
-						vel.x = boss.facing * 520.0
-					if int(spec.get("projectiles", 0)) > 0:
+					if vel:
+						vel.x = boss.facing * 520.0 if spec.get("lunge", false) else 0.0
+					if proj_count > 0:
 						_fire_projectiles(entity_id, boss, spec)
 			"attack":
 				if boss.state_timer <= 0.0:

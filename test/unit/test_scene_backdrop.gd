@@ -6,9 +6,9 @@ const ENV_DIR := "res://assets/environment/"
 
 func test_is_parallax_background():
 	var bg := SceneBackdrop.new()
+	autofree(bg)
 	assert_true(bg is ParallaxBackground,
 		"SceneBackdrop must be a ParallaxBackground so main.gd can add_child it directly")
-	bg.free()
 
 
 func test_expected_layer_count_is_three():

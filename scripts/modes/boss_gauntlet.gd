@@ -111,7 +111,8 @@ func fail_run() -> void:
 
 @warning_ignore("shadowed_variable")
 static func compute_score(elapsed_sec: float, parries: int, breaks: int, hits_taken: int) -> Dictionary:
-	var speed := roundi(maxf(0.0, PAR_TIME - elapsed_sec) * SECOND_POINTS)
+	var clamped_time := maxf(0.0, elapsed_sec)
+	var speed := roundi(maxf(0.0, PAR_TIME - clamped_time) * SECOND_POINTS)
 	var style := parries * PARRY_POINTS + breaks * BREAK_POINTS - hits_taken * HIT_PENALTY
 	var score := maxi(0, speed + style)
 	# Never being hit is a perfect defence, even with nothing parried.
@@ -122,7 +123,7 @@ static func compute_score(elapsed_sec: float, parries: int, breaks: int, hits_ta
 		"score": score,
 		"defence_ratio": defence_ratio,
 		"rank": _rank_for(score),
-		"time": elapsed_sec,
+		"time": clamped_time,
 		"parries": parries,
 		"breaks": breaks,
 		"hits_taken": hits_taken,
@@ -134,8 +135,20 @@ static func compute_score(elapsed_sec: float, parries: int, breaks: int, hits_ta
 func summary() -> Dictionary:
 	var scored_time := elapsed_time if completed else PAR_TIME
 	var result := compute_score(scored_time, parries_landed, enemies_broken, hits_taken)
-	result["time"] = elapsed_time
+	result["time"] = maxf(0.0, elapsed_time)
 	return result
+
+
+func format_clear_banner() -> String:
+	var s := summary()
+	return "GAUNTLET CLEAR  RANK %s  %d" % [s.rank, s.score]
+
+
+func format_defeat_banner() -> String:
+	var s := summary()
+	return "GAUNTLET DEFEAT  BOUT %d/%d  RANK %s  %d" % [
+		mini(current_bout + 1, BOUTS.size()), BOUTS.size(), s.rank, s.score
+	]
 
 
 static func _rank_for(score: int) -> String:

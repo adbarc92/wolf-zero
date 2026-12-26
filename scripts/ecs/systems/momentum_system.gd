@@ -76,6 +76,26 @@ func _suppress(entity_id: int, momentum: Dictionary) -> void:
 		weapon.is_attacking = false
 		weapon.hitbox_active = false
 
+	var dodge = get_component(entity_id, "dodge")
+	if dodge:
+		if dodge.is_dodging:
+			var health = get_component(entity_id, "health")
+			if health and health.invincibility_timer <= 0.0:
+				health.invincible = false
+		dodge.is_dodging = false
+		dodge.dodge_timer = 0.0
+
+	var platformer = get_component(entity_id, "platformer")
+	if platformer:
+		if platformer.is_sliding:
+			var slide_health = get_component(entity_id, "health")
+			if slide_health and slide_health.invincibility_timer <= platformer.slide_timer + 0.02:
+				slide_health.invincible = false
+				slide_health.invincibility_timer = 0.0
+		platformer.is_dashing = false
+		platformer.is_sliding = false
+		platformer.slide_timer = 0.0
+
 	var velocity = get_component(entity_id, "velocity")
 	if velocity:
 		velocity.x = 0.0
@@ -182,4 +202,5 @@ func _break(entity_id: int, momentum: Dictionary) -> void:
 	momentum.current = 0.0
 	momentum.broken = true
 	momentum.broken_timer = momentum.broken_duration
+	_suppress(entity_id, momentum)
 	entity_broken.emit(entity_id)

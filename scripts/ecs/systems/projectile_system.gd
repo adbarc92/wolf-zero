@@ -5,6 +5,8 @@ extends ECSSystem
 
 signal projectile_hit(projectile_id: int, target_id: int)
 signal projectile_reflected(projectile_id: int)
+signal projectile_parried(defender_id: int, projectile_id: int)
+signal projectile_blocked(defender_id: int, projectile_id: int)
 
 
 func _get_required_components() -> Array[String]:
@@ -13,11 +15,22 @@ func _get_required_components() -> Array[String]:
 
 func process(delta: float) -> void:
 	var ids: Array = get_entities().duplicate()
+	if ids.is_empty():
+		return
+	var dying_table: Dictionary = ecs.get_component_table("dying")
+	var downed_table: Dictionary = ecs.get_component_table("downed")
+	var health_table: Dictionary = ecs.get_component_table("health")
+	var boss_table: Dictionary = ecs.get_component_table("boss")
+	var pos_table: Dictionary = ecs.get_component_table("position")
+	var parry_table: Dictionary = ecs.get_component_table("parry")
+
 	for pid in ids:
 		if not ecs.entity_exists(pid):
 			continue
 		var proj = get_component(pid, "projectile")
-		var pos = get_component(pid, "position")
+		var pos = pos_table.get(pid)
+		if proj == null or pos == null:
+			continue
 
 		pos.x += float(proj.direction) * proj.speed * delta
 		_sync_node(pid, pos)
@@ -29,12 +42,18 @@ func process(delta: float) -> void:
 
 		var target_tag := "tag_player" if proj.team == "enemy" else "tag_enemy"
 		for tid in ecs.get_entities_with(target_tag):
-			var tpos = ecs.get_component(tid, "position")
+			if dying_table.has(tid) or downed_table.has(tid):
+				continue
+			var thealth = health_table.get(tid)
+			if thealth and thealth.invincible:
+				continue
+			var tpos = pos_table.get(tid)
 			if tpos == null:
 				continue
-			if abs(tpos.x - pos.x) > proj.radius or abs(tpos.y - pos.y) > 48.0:
+			var hit_height: float = 72.0 if boss_table.has(tid) else 48.0
+			if absf(tpos.x - pos.x) > proj.radius or absf(tpos.y - pos.y) > hit_height:
 				continue
-			var tparry = ecs.get_component(tid, "parry")
+			var tparry = parry_table.get(tid)
 			if tparry and tparry.is_parrying:
 				tparry.is_parrying = false
 				# A reflect is a landed parry: no whiff penalty, full Momentum gain.
@@ -47,6 +66,23 @@ func process(delta: float) -> void:
 				proj.direction = -proj.direction
 				proj.elapsed = 0.0
 				projectile_reflected.emit(pid)
+				projectile_parried.emit(tid, pid)
+				break
+			if tparry and tparry.is_blocking:
+				var mom_sys = ecs.get_system(MomentumSystem)
+				if mom_sys:
+					mom_sys.spend_momentum(tid, proj.damage * tparry.block_cost_mult)
+				var chip: int = CombatSystem.block_damage(proj.damage, tparry.block_damage_mult)
+				var combat = ecs.get_system(CombatSystem)
+				projectile_blocked.emit(tid, pid)
+				if combat:
+					combat.apply_block_damage(tid, chip, pid)
+				elif thealth:
+					thealth.current -= chip
+					thealth.hurt_timer = 0.12
+					thealth.invincible = true
+					thealth.invincibility_timer = thealth.invincibility_duration
+				_destroy(pid)
 				break
 			var combat = ecs.get_system(CombatSystem)
 			if combat:

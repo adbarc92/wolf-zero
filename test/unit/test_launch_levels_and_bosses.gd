@@ -92,6 +92,9 @@ func test_projectile_parry_marks_connected_and_grants_momentum():
 	ecs.add_component(p, "tag_player", Components.tag_player())
 
 	var pid = proj_sys.spawn(Vector2(95, 0), 1, "enemy", 12)
+	var pnode = ecs.get_entity_node(pid)
+	if pnode:
+		autofree(pnode)
 	proj_sys.process(0.016)
 
 	assert_true(pr.connected, "parrying a projectile marks the parry window connected (no whiff penalty)")
@@ -99,9 +102,6 @@ func test_projectile_parry_marks_connected_and_grants_momentum():
 		"parrying a projectile awards Momentum")
 	assert_eq(ecs.get_component(pid, "projectile").team, "player",
 		"reflected projectile flips to player team")
-	var pnode = ecs.get_entity_node(pid)
-	if pnode:
-		pnode.free()
 
 
 func test_hud_has_no_stale_thresholds_or_skill_points_and_renders_messages():
@@ -184,14 +184,14 @@ func test_geisha_network_distinct_patterns_and_projectile_barrage():
 	ecs.add_component(b, "boss", bc)
 
 	boss_sys.process(0.1)
-	assert_eq(bc.state, "attack", "Geisha Network enters attack state")
 	var shots: Array = ecs.get_entities_with("tag_projectile")
-	assert_gt(shots.size(), 0,
-		"fan_barrage spawns enemy projectiles for the player to parry or dodge")
 	for sid in shots:
 		var snode = ecs.get_entity_node(sid)
 		if snode:
-			snode.free()
+			autofree(snode)
+	assert_eq(bc.state, "attack", "Geisha Network enters attack state")
+	assert_gt(shots.size(), 0,
+		"fan_barrage spawns enemy projectiles for the player to parry or dodge")
 
 
 func test_iron_daimyo_three_phase_deathblow_and_distinct_patterns():
