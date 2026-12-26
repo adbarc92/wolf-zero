@@ -51,8 +51,8 @@
   ],
   "checks": {
     "docs": "shadow",
-    "formchange": "shadow",
-    "lint": "shadow",
+    "formchange": "block",
+    "lint": "block",
     "duty": "shadow"
   }
 }

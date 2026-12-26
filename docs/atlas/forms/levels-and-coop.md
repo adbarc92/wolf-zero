@@ -29,7 +29,7 @@ I3: `BossGauntlet.heals_between_bouts()` returns `false` (FR-GNT-004) and `BossG
 ## Gates
 | ID | Guards | Mode |
 |----|--------|------|
-| levels-and-coop-invariants | I1, I2, I3 | shadow |
+| levels-and-coop-invariants | I1, I2, I3 | block |
 
 ## Unenforced
 None.

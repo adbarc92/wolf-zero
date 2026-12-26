@@ -30,18 +30,17 @@ _Last updated: 2026-12-26 · `feat/surge-ab2-boss-rush` off `main` @ `0e8c696`_
 | Headless Boot & Lint | `main.tscn --quit-after 150` exit 0 (**0 ObjectDB/RID leaks**); `gdlint scripts test`: **Success: no problems found** |
 | Offline Verifier | `tools/verify_combat_invariants.py` **PASS** (`main.gd` `988/1000`, 28 boss patterns, 1,542 spawn checks, `sim_digest = 1036`, 117 `.gd` / 71 GUT clean) |
 | Perf Oracle | **187.07 ms** vs 1,148.13 ms baseline (`ecs=35.04ms`, `sim=113.22ms`, `echo=38.81ms`; exact digests `636400`/`1036`/`18163799`) |
-| Security & Atlas v2 | `docs/SECURITY.md` offline threat model; 2 shadow Forms (`combat-momentum`, `levels-and-coop`), **9/9** sabotage/control fixtures pass |
-| Android export | Signed debug APK builds; **needs physical Android device playtest** |
+| Security & Atlas v2 | `docs/SECURITY.md` offline threat model; 2 **block-mode** Forms (`E2`, `combat-momentum`, `levels-and-coop`), **9/9** sabotage/control fixtures pass |
+| Android export | Fresh signed `build/wolf-zero-debug.apk` (`243.7 MB`, built from `a9e38ae`); **ready for USB `adb install -r` phone playtest** |
 
 ### Open PRs
 
-- `feat/surge-ab2-boss-rush` (local worktree `wolf-zero-wt/surge-ab2-boss-rush`, PR-ready: [`docs/PR-READY-surge-ab2-wolf-zero.md`](PR-READY-surge-ab2-wolf-zero.md)).
+- None (PR #35 merged on `main` @ `a9e38ae`; Atlas `block` promotion landing via `chore/atlas-promote-block`).
 
 ### Remaining human / hardware-gated work
 
-- **Morning unsandboxed Godot 4.6.1 sweep + Codex Stage-1 review:** run `.agents/skills/verify-wolf-zero/SKILL.md` (`--import`, GUT, `main.tscn --quit-after 150`, `bench_neon_perf_oracle.gd`, `gdlint scripts test`) and push/merge `feat/surge-ab2-boss-rush`.
-- **On-device Android playtest** (`M5-ANDROID-DEVICE-PLAYTEST`): install debug APK on phone; playtest `bank_floor = 40`, `parry_drain = 34`, `whiff_cost = 15`.
-- **Promote Atlas v2 gates from shadow to block** after clean CI ledger runs (owner action).
+- **On-device Android playtest** (`M5-ANDROID-DEVICE-PLAYTEST`): connect phone via USB & run `adb install -r build/wolf-zero-debug.apk`; playtest `bank_floor = 40`, `parry_drain = 34`, `whiff_cost = 15`.
+- **GitHub branch protection (Tier 2 owner-only):** require the `atlas` status check on `main` via `gh api` (commands in `docs-hub/packets/2026-12-26-ab2-gamedev-finish-and-hermes-handoff.md`).
 
 ---
 
