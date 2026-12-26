@@ -29,7 +29,7 @@ I3: `scripts/ecs/ecs.gd` maintains O(1) entity membership (`_entity_set`) and im
 ## Gates
 | ID | Guards | Mode |
 |----|--------|------|
-| combat-momentum-invariants | I1, I2, I3 | shadow |
+| combat-momentum-invariants | I1, I2, I3 | block |
 
 ## Unenforced
 None.
