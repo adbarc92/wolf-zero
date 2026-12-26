@@ -782,6 +782,8 @@ def audit_gut_test_hygiene() -> dict[str, Any]:
 
 
 def main() -> int:
+    if not __debug__:
+        raise RuntimeError("verify_combat_invariants.py must not run with Python optimization (-O / PYTHONOPTIMIZE)")
     verify_source_invariants()
     sim = run_combat_and_frame_data_sim()
     gd = check_gdscript_hygiene()

@@ -36,7 +36,7 @@ static func derive_clip(vel: Dictionary, collision: Dictionary, weapon: Dictiona
 		dodge: Dictionary, platformer: Dictionary, crouching: bool = false,
 		hurt: bool = false, on_wall: bool = false, climbing: bool = false,
 		dead: bool = false, sliding: bool = false) -> String:
-	var clip := "idle"
+	var clip := ""
 	if dead:
 		clip = "death"
 	elif dodge and dodge.get("is_dodging", false):
@@ -58,17 +58,20 @@ static func derive_clip(vel: Dictionary, collision: Dictionary, weapon: Dictiona
 				clip = "light_%d" % max(1, weapon.get("combo_current", 1))
 		elif atype.begins_with("heavy"):
 			clip = atype
-	elif on_wall:
-		clip = "wall_climb" if climbing else "wall_slide"
-	elif collision and not collision.get("on_ground", true):
-		if abs(vel.get("y", 0.0)) < 80.0:
-			clip = "jump_fall_inbetween"
+	if clip == "":
+		if on_wall:
+			clip = "wall_climb" if climbing else "wall_slide"
+		elif collision and not collision.get("on_ground", true):
+			if abs(vel.get("y", 0.0)) < 80.0:
+				clip = "jump_fall_inbetween"
+			else:
+				clip = "fall" if vel.get("y", 0.0) > 0.0 else "jump"
+		elif crouching:
+			clip = "crouch_walk" if abs(vel.get("x", 0.0)) > 1.0 else "crouch"
+		elif abs(vel.get("x", 0.0)) > 1.0:
+			clip = "run"
 		else:
-			clip = "fall" if vel.get("y", 0.0) > 0.0 else "jump"
-	elif crouching:
-		clip = "crouch_walk" if abs(vel.get("x", 0.0)) > 1.0 else "crouch"
-	elif abs(vel.get("x", 0.0)) > 1.0:
-		clip = "run"
+			clip = "idle"
 	return clip
 
 

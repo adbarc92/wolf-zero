@@ -45,14 +45,14 @@ static func clamp_entities(ecs_ref, entity_ids: Array) -> void:
 
 
 ## Clamps desired_x into [80, 1200] and guarantees >= MIN_SPAWN_SEPARATION from player_x,
-## flipping to the opposite side when needed and nudging away from existing bout spawns.
+## searching both sides of the arena so multi-enemy bouts never stack on identical X.
 static func safe_spawn_x(desired_x: float, player_x: float, occupied_xs: Array = []) -> float:
 	var min_x: float = LEFT_WALL_X + SPAWN_MARGIN_X
 	var max_x: float = RIGHT_WALL_X - SPAWN_MARGIN_X
+	var right_x: float = clampf(player_x + MIN_SPAWN_SEPARATION, min_x, max_x)
+	var left_x: float = clampf(player_x - MIN_SPAWN_SEPARATION, min_x, max_x)
 	var chosen: float = clampf(desired_x, min_x, max_x)
 	if absf(chosen - player_x) < MIN_SPAWN_SEPARATION:
-		var right_x: float = clampf(player_x + MIN_SPAWN_SEPARATION, min_x, max_x)
-		var left_x: float = clampf(player_x - MIN_SPAWN_SEPARATION, min_x, max_x)
 		var right_dist: float = absf(right_x - player_x)
 		var left_dist: float = absf(left_x - player_x)
 		if right_dist > left_dist:
@@ -63,17 +63,19 @@ static func safe_spawn_x(desired_x: float, player_x: float, occupied_xs: Array =
 			chosen = left_x if desired_x < player_x else right_x
 	if occupied_xs.is_empty():
 		return chosen
-	for offset in [0.0, -120.0, 120.0, -240.0, 240.0]:
-		var cand := clampf(chosen + offset, min_x, max_x)
-		if absf(cand - player_x) < MIN_SPAWN_SEPARATION:
-			continue
-		var overlaps := false
-		for ox in occupied_xs:
-			if absf(cand - float(ox)) < 80.0:
-				overlaps = true
-				break
-		if not overlaps:
-			return cand
+	var anchors: Array[float] = [chosen, left_x, right_x, min_x, max_x]
+	for anchor in anchors:
+		for offset in [0.0, -120.0, 120.0, -240.0, 240.0]:
+			var cand := clampf(anchor + offset, min_x, max_x)
+			if absf(cand - player_x) < MIN_SPAWN_SEPARATION:
+				continue
+			var overlaps := false
+			for ox in occupied_xs:
+				if absf(cand - float(ox)) < 80.0:
+					overlaps = true
+					break
+			if not overlaps:
+				return cand
 	return chosen
 
 

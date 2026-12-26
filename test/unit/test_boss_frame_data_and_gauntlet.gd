@@ -221,9 +221,21 @@ func test_gauntlet_score_clamps_negative_time_and_formats_banners():
 
 
 func test_multi_enemy_safe_spawn_x_avoids_overlap_when_flipped():
-	var player_x := 1000.0
-	var s1 := GauntletArena.safe_spawn_x(1020.0, player_x, [])
-	var s2 := GauntletArena.safe_spawn_x(820.0, player_x, [s1])
-	assert_gte(absf(s1 - player_x), GauntletArena.MIN_SPAWN_SEPARATION - 0.001)
-	assert_gte(absf(s2 - player_x), GauntletArena.MIN_SPAWN_SEPARATION - 0.001)
-	assert_gte(absf(s1 - s2), 80.0, "Bout 2/3 boss and add do not stack on identical x")
+	for player_x in [810.0, 1000.0, 320.0, 470.0]:
+		var s1 := GauntletArena.safe_spawn_x(1020.0, player_x, [])
+		var s2 := GauntletArena.safe_spawn_x(820.0, player_x, [s1])
+		assert_gte(absf(s1 - player_x), GauntletArena.MIN_SPAWN_SEPARATION - 0.001)
+		assert_gte(absf(s2 - player_x), GauntletArena.MIN_SPAWN_SEPARATION - 0.001)
+		assert_gte(absf(s1 - s2), 80.0,
+			"Bout 2/3 boss (%.1f) and add (%.1f) do not stack for player_x=%.1f" % [s1, s2, player_x])
+
+
+func test_derive_clip_preserves_run_fallback_for_enemy_attack_type():
+	var clip := AnimationSystem.derive_clip(
+		{"x": 520.0, "y": 0.0},
+		{"on_ground": true},
+		{"is_attacking": true, "attack_type": "enemy"},
+		{},
+		{}
+	)
+	assert_eq(clip, "run", "lunging enemy/boss with attack_type='enemy' preserves run fallback")
