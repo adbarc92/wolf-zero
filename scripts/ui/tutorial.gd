@@ -151,6 +151,17 @@ func _connect_signals() -> void:
 	GameEvents.player_damaged.connect(_on_player_damaged)
 
 
+func _exit_tree() -> void:
+	if GameEvents.momentum_changed.is_connected(_on_momentum_changed):
+		GameEvents.momentum_changed.disconnect(_on_momentum_changed)
+	if GameEvents.charges_changed.is_connected(_on_charges_changed):
+		GameEvents.charges_changed.disconnect(_on_charges_changed)
+	if GameEvents.momentum_broken.is_connected(_on_momentum_broken):
+		GameEvents.momentum_broken.disconnect(_on_momentum_broken)
+	if GameEvents.player_damaged.is_connected(_on_player_damaged):
+		GameEvents.player_damaged.disconnect(_on_player_damaged)
+
+
 func _process(delta: float) -> void:
 	if _dismiss_timer <= 0.0:
 		return

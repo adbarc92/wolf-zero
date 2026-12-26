@@ -96,6 +96,12 @@ func _ready() -> void:
 	GameState.current_state = GameState.State.MENU
 
 
+func _exit_tree() -> void:
+	VFXManager.reset()
+	ECS.clear_systems()
+	ECS.clear_all()
+
+
 func _initialize_ecs() -> void:
 	ECS.register_system(InputSystem.new())
 	# Momentum runs second, straight after input: a Broken combatant has to have
@@ -137,6 +143,7 @@ func _connect_signals() -> void:
 		combat_system.parried.connect(_on_parried)
 		combat_system.blocked.connect(_on_blocked)
 		combat_system.attack_hit.connect(_on_combat_attack_hit)
+		combat_system.combo_increased.connect(_on_combo_increased)
 		combat_system.deathblow.connect(_on_deathblow)
 		combat_system.attack_started.connect(_on_sfx_attack_started)
 		combat_system.attack_hit.connect(_on_sfx_attack_hit)
@@ -947,6 +954,10 @@ func _on_combat_attack_hit(attacker_id: int, target_id: int, _damage: int) -> vo
 			var msys: MomentumSystem = ECS.get_system(MomentumSystem)
 			if msys:
 				msys.add_momentum(attacker_id, 10.0)
+
+
+func _on_combo_increased(entity_id: int, combo_count: int) -> void:
+	GameEvents.combo_hit.emit(entity_id, combo_count)
 
 
 func _on_deathblow(attacker_id: int, target_id: int) -> void:

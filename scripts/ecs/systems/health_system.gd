@@ -25,6 +25,8 @@ func process(delta: float) -> void:
 func _process_invincibility(entity_id: int, health: Dictionary, delta: float) -> void:
 	if not health.invincible:
 		return
+	if has_component(entity_id, "downed"):
+		return
 
 	if health.invincibility_timer > 0.0:
 		health.invincibility_timer = maxf(0.0, health.invincibility_timer - delta)

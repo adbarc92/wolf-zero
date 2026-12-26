@@ -42,7 +42,21 @@ func _ready() -> void:
 	_music.stream = SfxGenerator.music()
 	_music.volume_db = -16.0
 	add_child(_music)
-	_music.play()
+	if DisplayServer.get_name() != "headless":
+		_music.play()
+
+
+func _exit_tree() -> void:
+	if _music and is_instance_valid(_music):
+		_music.stop()
+		_music.stream = null
+	for p in _players:
+		if p and is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	_players.clear()
+	_sounds.clear()
+	_from_file.clear()
 
 ## Resolve one event key to a stream: real file if present, else procedural.
 func _load_sound(key: String) -> void:

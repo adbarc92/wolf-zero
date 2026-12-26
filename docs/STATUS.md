@@ -26,10 +26,11 @@ _Last updated: 2026-12-26 · `feat/surge-ab2-boss-rush` off `main` @ `0e8c696`_
 
 | Area | State |
 |---|---|
-| Tests | **297 baseline + 2 new frozen GUT suites** (`test_adr0001_combat_invariants.gd`, `test_boss_frame_data_and_gauntlet.gd`; **71 GUT files**, 0 leak violations; morning Godot 4.6.1 sweep pending) |
-| Offline Verifier | `tools/verify_combat_invariants.py` **PASS** (28 boss patterns, 1,542 Gauntlet spawn checks, `sim_digest = 1036`, 117 `.gd` syntax/gdlint clean) |
-| Perf Oracle | **176.10 ms** vs 1,148.13 ms baseline (`0e8c696`, ratcheted `ecs=636400`, `sim=1036`, `echo=18163799`) |
-| Atlas v2 | 2 shadow Forms (`combat-momentum`, `levels-and-coop`), 6 guarded invariants, **9/9** sabotage/control fixtures pass |
+| Tests | **318/318 GUT PASS** (1,493 asserts, 0 failures; incl. `test_adr0001_combat_invariants.gd`, `test_boss_frame_data_and_gauntlet.gd`, `test_coop_runtime.gd`) |
+| Headless Boot & Lint | `main.tscn --quit-after 150` exit 0 (**0 ObjectDB/RID leaks**); `gdlint scripts test`: **Success: no problems found** |
+| Offline Verifier | `tools/verify_combat_invariants.py` **PASS** (`main.gd` `988/1000`, 28 boss patterns, 1,542 spawn checks, `sim_digest = 1036`, 117 `.gd` / 71 GUT clean) |
+| Perf Oracle | **187.07 ms** vs 1,148.13 ms baseline (`ecs=35.04ms`, `sim=113.22ms`, `echo=38.81ms`; exact digests `636400`/`1036`/`18163799`) |
+| Security & Atlas v2 | `docs/SECURITY.md` offline threat model; 2 shadow Forms (`combat-momentum`, `levels-and-coop`), **9/9** sabotage/control fixtures pass |
 | Android export | Signed debug APK builds; **needs physical Android device playtest** |
 
 ### Open PRs
@@ -50,7 +51,7 @@ _Last updated: 2026-12-26 · `feat/surge-ab2-boss-rush` off `main` @ `0e8c696`_
 
 - **Combat, Hitbox, Projectile & Dodge/Health Fixes:** `CombatSystem` breaks on consumed `hitbox_active`, skips `dying`/`downed`, locks boss facing under knockback, gates parry-reflect Break on living attacker, arms fatal Deathblow invincibility, clears surviving boss stagger, adds `apply_block_damage()` (`0.12s` flinch + atomic signal pairing), deletes `_check_hit()`. `ProjectileSystem` adds ADR 0001 blocking, `projectile_parried`/`projectile_blocked`, `dying`/`downed`/`invincible` pass-through, and `72.0px` boss reach (`iron_daimyo` `dy = 48.0px`). `DodgeSystem`+`HealthSystem` stop i-frame war & damage-invuln stripping; `MomentumSystem._break()` suppresses immediately (cancelling dodge/dash/slide + slide i-frames); `ParrySystem` guards `is_blocking` on Broken.
 - **Boss Frame-Data & Gauntlet Polish:** `BossSystem` locks attack facing, disables melee hitbox on projectile patterns, tunes `perilous` (`0.18s`) & `sky_cleave` (`0.20s` `<= 0.20s` dodge i-frames), zeroes non-lunge drift. Extracted `GauntletArena` (`main.gd` shrunk to `977/1000` lines): solid walls, de-overlapping `safe_spawn_x`, `clamp_entities`, `clear_projectiles`, `RESPAWN_INVULN_SEC = 1.5s`. Wired `projectile_parried`, `boss_phase_changed`, visible `ScreenManager.screen_text_with_banner()` on `VICTORY`/`DEFEAT`, P2 downed/revive `invincibility_timer`, and blocked-hit Gauntlet exclusion.
-- **GUT Hygiene & Verifier:** Hardened `VFXManager` (`reset()`, `_exit_tree()`, `is_instance_valid`, headless guard), `test_game_flow.gd`, and 4 `autofree()` tests. Added `test_adr0001_combat_invariants.gd`, `test_boss_frame_data_and_gauntlet.gd`, and `tools/verify_combat_invariants.py`. Fresh-context pre-review fixed all 3 P1 & 5 P2 findings.
+- **GUT Hygiene, Lifecycle Teardown & Security:** Added `docs/SECURITY.md`, `ECS.clear_systems()` + `_exit_tree()` teardown across `ECS`/`Main`/`HUD`/`Tutorial`/`TouchControls`/`AudioManager`/`InputManager`/`VFXManager` + `AnimationSystem._on_unregistered()` (0 boot-smoke ObjectDB/RID leaks), HUD `GameEvents.combo_hit` wiring, co-op downed-target chase drop + `HealthSystem` downed invincibility (`test_coop_runtime.gd`), repo-wide `gdlint` cleanup (`sfx_generator.gd`, `animation_system.gd` -> 0 errors), and frozen suites `test_adr0001_combat_invariants.gd`, `test_boss_frame_data_and_gauntlet.gd`, `tools/verify_combat_invariants.py`. Verified live under Godot 4.6.1: **318/318 GUT PASS**, **187.07 ms** perf oracle, **0 `gdlint` issues**.
 
 ### 2026-12-25 — Complete ADR 0003 Launch Build, Neon `perf-audit`, Atlas v2 (PRs #32–#34)
 

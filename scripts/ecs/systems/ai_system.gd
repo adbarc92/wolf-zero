@@ -51,7 +51,7 @@ func process(delta: float) -> void:
 			"patrol":
 				_process_patrol(entity_id, ai, pos, vel, delta)
 			"chase":
-				_process_chase(entity_id, ai, pos, vel, enemy, pos_table, echoes, delta)
+				_process_chase(entity_id, ai, pos, vel, enemy, pos_table, dying_table, downed_table, echoes, delta)
 			"attack":
 				_process_attack(entity_id, ai, enemy, delta)
 			"telegraph":
@@ -153,7 +153,8 @@ static func support_heal(current: int, max_hp: int, amount: int) -> int:
 
 func _process_chase(
 	entity_id: int, ai: Dictionary, pos: Dictionary, vel: Variant,
-	enemy: Variant, pos_table: Dictionary, echoes: Array[int], _delta: float
+	enemy: Variant, pos_table: Dictionary, dying_table: Dictionary, downed_table: Dictionary,
+	echoes: Array[int], _delta: float
 ) -> void:
 	# Aggro: a nearby echo decoy steals the enemy's attention.
 	if ai.can_be_distracted and not echoes.is_empty():
@@ -168,9 +169,9 @@ func _process_chase(
 				ai.target_entity = echo_id
 				break
 
-	# Check if target still valid (single O(1) lookup covers existence + position)
+	# Check if target still valid and standing (drop dying/downed targets so AI retargets).
 	var target_id: int = ai.target_entity
-	if target_id < 0 or not pos_table.has(target_id):
+	if target_id < 0 or not pos_table.has(target_id) or dying_table.has(target_id) or downed_table.has(target_id):
 		ai.state = "idle"
 		ai.target_entity = -1
 		enemy_lost_player.emit(entity_id)

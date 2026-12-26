@@ -132,13 +132,34 @@ func _connect_signals() -> void:
 	GameEvents.coop_partner_left.connect(_on_coop_partner_left)
 
 	GameEvents.lives_changed.connect(set_lives)
+	GameEvents.combo_hit.connect(_on_combo_increased)
 	GameState.state_changed.connect(_on_state_changed)
 
-	# Connect to combat system for combos
-	if ECS:
-		var combat_system: CombatSystem = ECS.get_system(CombatSystem)
-		if combat_system:
-			combat_system.combo_increased.connect(_on_combo_increased)
+
+func _exit_tree() -> void:
+	_disconnect_if_connected(GameEvents.ui_update_health, _on_health_updated)
+	_disconnect_if_connected(GameEvents.ui_update_momentum, _on_momentum_updated)
+	_disconnect_if_connected(GameEvents.ui_show_damage_number, _on_show_damage_number)
+	_disconnect_if_connected(GameEvents.ui_show_message, _on_show_message)
+	_disconnect_if_connected(GameEvents.charges_changed, _on_charges_changed)
+	_disconnect_if_connected(GameEvents.momentum_broken, _on_momentum_broken)
+	_disconnect_if_connected(GameEvents.momentum_recovered, _on_momentum_recovered)
+	_disconnect_if_connected(GameEvents.echo_activated, _on_echo_activated)
+	_disconnect_if_connected(GameEvents.echo_ready, _on_echo_ready)
+	_disconnect_if_connected(GameEvents.echo_not_ready, _on_echo_not_ready)
+	_disconnect_if_connected(GameEvents.boss_spawned, _on_boss_spawned)
+	_disconnect_if_connected(GameEvents.boss_health, _on_boss_health)
+	_disconnect_if_connected(GameEvents.boss_defeated, _on_boss_defeated)
+	_disconnect_if_connected(GameEvents.coop_partner_updated, _on_coop_partner_updated)
+	_disconnect_if_connected(GameEvents.coop_partner_left, _on_coop_partner_left)
+	_disconnect_if_connected(GameEvents.lives_changed, set_lives)
+	_disconnect_if_connected(GameEvents.combo_hit, _on_combo_increased)
+	_disconnect_if_connected(GameState.state_changed, _on_state_changed)
+
+
+static func _disconnect_if_connected(sig: Signal, handler: Callable) -> void:
+	if sig.is_connected(handler):
+		sig.disconnect(handler)
 
 
 func _initialize_bars() -> void:
